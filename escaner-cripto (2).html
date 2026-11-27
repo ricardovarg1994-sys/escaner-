@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#10151c">
+<title>Ricardo Traidin</title>
+<style>
+:root{--bg:#10151c;--card:#19212b;--line:#2c3744;--tx:#e8edf2;--mut:#8b98a8;--ac:#35d0a0;--warn:#f5b84a;--bad:#f0647a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 "Trebuchet MS",system-ui,sans-serif;padding:calc(env(safe-area-inset-top) + 8px) 12px 40px}
+h1{font-size:20px;margin:8px 0 12px;letter-spacing:.2px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px}
+.row{display:flex;gap:8px;align-items:end}
+.row>div{flex:1}
+label{display:block;color:var(--mut);font-size:12px;margin-bottom:3px}
+input,select,button{font:inherit;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--tx);padding:10px;width:100%}
+button{background:var(--ac);color:#06241a;font-weight:700;border:0;margin-top:8px}
+button.s{background:var(--line);color:var(--tx)}
+.best{border:2px solid var(--ac)}
+.coin{display:flex;gap:10px;align-items:center}
+.ic{width:40px;height:40px;border-radius:50%;background:var(--line);display:flex;align-items:center;justify-content:center;font-weight:700;flex:none;overflow:hidden}
+.ic img{width:100%;height:100%}
+.nm{font-size:17px;font-weight:700}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.k{color:var(--mut);font-size:12px}.v{font-weight:700;font-size:16px}
+.bar{height:6px;background:var(--line);border-radius:3px;margin:12px 4px 4px;position:relative}
+.bar i{position:absolute;top:-4px;width:6px;height:14px;background:var(--warn);border-radius:3px}
+.al{border-color:var(--bad);background:#2a1a20}
+#st{color:var(--mut);font-size:12px;margin:2px 2px 10px}
+.t{color:var(--mut);font-size:12px;margin:12px 2px 6px}
+</style></head><body>
+<div id="hd" style="display:flex;gap:10px;align-items:center;margin:8px 0 4px" onclick="showPf()"><div class="ic" id="av"></div><h1 style="margin:0" id="hi">Ricardo Traidin</h1></div>
+<div class="k" id="mn" style="margin-bottom:8px"></div>
+<div id="pf" style="display:none;position:fixed;inset:0;background:var(--bg);z-index:20;overflow:auto;padding:calc(env(safe-area-inset-top) + 16px) 16px 24px">
+ <h1>Tu perfil</h1>
+ <div class="ic" id="pav" style="width:96px;height:96px;font-size:34px;margin-bottom:10px"></div>
+ <label>Foto</label><input id="pph" type="file" accept="image/*" onchange="pickPh()">
+ <label style="margin-top:10px">Nombre</label><input id="pnm" placeholder="Ricardo">
+ <label style="margin-top:10px">Edad</label><input id="pag" type="number" inputmode="numeric">
+ <div class="k" id="pmsg" style="margin-top:8px"></div>
+ <button onclick="savePf()">Guardar perfil</button>
+</div>
+<div class="box">
+ <div class="row">
+  <div><label>Capital (USDT)</label><input id="cap" type="number" inputmode="decimal" value="10"></div>
+  <div><label>Apalancamiento</label><select id="lev"><option>1</option><option selected>2</option><option>3</option></select></div>
+  <div><label>Duración</label><select id="dur"><option value="30">30 min</option><option value="60" selected>1 hora</option><option value="120">2 horas</option><option value="180">3 horas</option></select></div>
+ </div>
+ <div class="row" style="margin-top:8px"><div><label>Límite de pérdida por día (USDT)</label><input id="lim" type="number" inputmode="decimal" value="3" onchange="saveLim()"></div></div>
+ <button onclick="scan()">Buscar la mejor moneda</button>
+</div>
+<div id="st">Listo para buscar.</div>
+<div id="mk"></div>
+<div id="ses"></div>
+<div id="lm"></div>
+<div id="fin" class="box" style="display:none"><div class="nm">¿Cómo te fue?</div><label>Resultado en USDT (usa - si perdiste)</label><input id="rs" type="number" inputmode="decimal"><button onclick="saveRes()">Guardar en el diario</button><button class="s" onclick="$('fin').style.display='none'">Omitir</button></div>
+<div id="best"></div>
+<div id="list"></div>
+<div id="dia"></div>
+<div class="t">Esto no garantiza ganancias. Usa siempre el stop loss y solo dinero que puedas perder.</div>
+<div id="cv" style="display:none;position:fixed;inset:0;background:var(--bg);z-index:9;overflow:auto;padding:calc(env(safe-area-inset-top) + 8px) 12px 16px">
+ <div class="row" style="align-items:center"><div class="nm" id="cvt"></div><button class="s" style="width:auto;margin:0" onclick="closeChart()">Cerrar</button></div>
+ <div id="cvp" style="margin:10px 0"></div>
+ <select id="civ" onchange="chInt()"><option value="1m">Velas de 1 minuto</option><option value="5m">Velas de 5 minutos</option><option value="15m">Velas de 15 minutos</option></select>
+ <canvas id="cc" style="width:100%;height:340px;margin-top:10px;background:var(--card);border-radius:14px"></canvas>
+ <div class="k" style="margin-top:6px">Zona verde: rango del bot. Línea roja: stop loss.</div>
+ <div id="cva" style="margin-top:12px"></div>
+ <button id="wb" class="s" onclick="toggleWatch()">Avisarme en la zona de entrada</button>
+ <button id="cb" class="s" onclick="copiar()">Copiar análisis para Claude</button>
+ <button onclick="startFromChart()">Iniciar sesión con esta moneda</button>
+</div>
+<script>
+const B="https://fapi.binance.com",FEE=0.0004;
+let info=null,res=[],ses=null,busy=false;
+const $=i=>document.getElementById(i);
+const fmt=n=>n>=100?n.toFixed(2):n>=1?n.toFixed(3):n.toPrecision(4);
+const get=async u=>{const r=await fetch(B+u);if(!r.ok)throw new Error("Binance "+r.status);return r.json()};
+try{const c=localStorage.getItem("cap");if(c)$("cap").value=c}catch(e){}
+
+async function loadInfo(){
+ if(info)return;
+ const d=await get("/fapi/v1/exchangeInfo");info={};
+ d.symbols.forEach(s=>{
+  if(s.status!=="TRADING"||s.contractType!=="PERPETUAL"||s.quoteAsset!=="USDT")return;
+  const f=s.filters.find(x=>x.filterType==="MIN_NOTIONAL");
+  info[s.symbol]={base:s.baseAsset,min:f?+f.notional:5};
+ });
+}
+
+function analyze(sym,k,cap,lev){
+ const hi=k.map(x=>+x[2]),lo=k.map(x=>+x[3]),cl=k.map(x=>+x[4]);
+ const mx=Math.max(...hi),mn=Math.min(...lo),p=cl[cl.length-1];
+ const amp=(mx-mn)/mn*100,h=cl.length>>1,avg=a=>a.reduce((s,x)=>s+x,0)/a.length;
+ const a1=avg(cl.slice(0,h)),tr=Math.abs(avg(cl.slice(h))-a1)/a1*1000;
+ const mid=(mx+mn)/2;let cr=0;
+ for(let i=1;i<cl.length;i++)if((cl[i-1]-mid)*(cl[i]-mid)<0)cr++;
+ const pos=(p-mn)/(mx-mn);
+ if(amp<0.8||amp>6||tr>35||cr<8||pos<0.15||pos>0.85)return null;
+ const w=mx-mn,inf=mn+w*0.1,sup=mx-w*0.1;
+ const maxG=Math.floor(cap*lev/info[sym].min);
+ if(maxG<3)return null;
+ const ideal=Math.max(5,Math.min(20,Math.floor(((sup-inf)/inf)/(FEE*6))));
+ const g=Math.min(ideal,maxG),step=(sup-inf)/inf/g;
+ if(step<FEE*4)return null;
+ const gain=cap*lev/g*(step-FEE*2);
+ return{sym,base:info[sym].base,p,inf,sup,g,stop:inf-w*0.05,cr,amp,gain,score:cr*amp/(1+tr/10)};
+}
+
+async function scan(){
+ if(busy)return;busy=true;$("st").textContent="Buscando… tarda unos segundos";
+ try{
+  await loadInfo();
+  const cap=+$("cap").value||10,lev=+$("lev").value;
+  try{localStorage.setItem("cap",cap)}catch(e){}
+  const all=await get("/fapi/v1/ticker/24hr");mercado(all);const t=all.filter(x=>info[x.symbol]).sort((a,b)=>b.quoteVolume-a.quoteVolume).slice(0,60);
+  const out=await Promise.all(t.map(async x=>{
+   try{return analyze(x.symbol,await get("/fapi/v1/klines?symbol="+x.symbol+"&interval=15m&limit=96"),cap,lev)}catch(e){return null}
+  }));
+  res=out.filter(Boolean).sort((a,b)=>b.score-a.score);
+  render();$("st").textContent="Actualizado "+new Date().toLocaleTimeString()+" · se repite cada 2 min";
+ }catch(e){$("st").textContent="Error: "+e.message+". Abre la app desde localhost:8080 en Chrome."}
+ busy=false;
+}
+
+function card(c,best){
+ const ic=c.base.replace(/^1000+/,"").toLowerCase();
+ return `<div class="box ${best?"best":""}"><div class="coin" style="cursor:pointer" onclick="chart('${c.sym}')">
+ <div class="ic"><img src="https://assets.coincap.io/assets/icons/${ic}@2x.png" onerror="this.replaceWith(document.createTextNode('${c.base[0]}'))"></div>
+ <div><div class="nm">${c.base}/USDT</div><div class="k">Precio ${fmt(c.p)}</div></div><div class="k" style="margin-left:auto">Ver gráfico ›</div></div>
+ <div class="g2">
+ <div><div class="k">Mínimo</div><div class="v">${fmt(c.inf)}</div></div>
+ <div><div class="k">Máximo</div><div class="v">${fmt(c.sup)}</div></div>
+ <div><div class="k">Rejillas</div><div class="v">${c.g}</div></div>
+ <div><div class="k">Stop loss</div><div class="v">${fmt(c.stop)}</div></div>
+ <div><div class="k">Ganancia por vuelta</div><div class="v">≈ ${c.gain.toFixed(4)} USDT</div></div>
+ <div><div class="k">Rebotes en 24 h</div><div class="v">${c.cr}</div></div></div>
+ <button onclick="go('${c.sym}')" ${best?"":'class="s"'}>Iniciar sesión con esta moneda</button></div>`;
+}
+
+function render(){
+ if(!res.length){$("best").innerHTML='<div class="box">Ninguna moneda sirve con ese capital ahora. Espera unos minutos o sube el capital o el apalancamiento.</div>';$("list").innerHTML="";return}
+ $("best").innerHTML='<div class="t">La mejor para tu capital</div>'+card(res[0],1);
+ $("list").innerHTML='<div class="t">Otras opciones</div>'+res.slice(1,10).map(c=>card(c,0)).join("");
+}
+
+function go(sym){
+ const c=res.find(x=>x.sym===sym);if(!c)return;
+ ses={...c,end:Date.now()+(+$("dur").value)*60000,msg:[]};
+ try{navigator.wakeLock.request("screen").catch(()=>{})}catch(e){}
+ renderSes();window.scrollTo(0,0);
+}
+function stop(){if(ses){lastS=ses;$("fin").style.display="block"}ses=null;$("ses").innerHTML=""}
+
+function renderSes(){
+ if(!ses){return}
+ const left=Math.max(0,Math.round((ses.end-Date.now())/1000)),m=Math.floor(left/60),s=left%60;
+ const pc=Math.max(0,Math.min(100,(ses.p-ses.inf)/(ses.sup-ses.inf)*100));
+ $("ses").innerHTML=`<div class="box ${ses.msg.length?"al":"best"}"><div class="nm">Sesión: ${ses.base}/USDT</div>
+ <div class="g2"><div><div class="k">Precio ahora</div><div class="v">${fmt(ses.p)}</div></div>
+ <div><div class="k">Tiempo restante</div><div class="v">${m}:${String(s).padStart(2,"0")}</div></div></div>
+ <div class="bar"><i style="left:calc(${pc}% - 3px)"></i></div>
+ <div class="k" style="display:flex;justify-content:space-between"><span>${fmt(ses.inf)}</span><span>${fmt(ses.sup)}</span></div>
+ <div class="v" style="margin-top:8px">${ses.msg.length?ses.msg.join(". "):"Dentro del rango. Todo bien."}</div>
+ <button class="s" onclick="stop()">Terminar sesión</button></div>`;
+}
+
+function alerta(t){
+ try{navigator.vibrate([400,200,400])}catch(e){}
+ try{const a=new AudioContext(),o=a.createOscillator();o.connect(a.destination);o.frequency.value=880;o.start();setTimeout(()=>o.stop(),500)}catch(e){}
+ try{new Notification("Escáner Cripto",{body:t})}catch(e){}
+}
+
+async function check(){
+ try{
+  const p=+(await get("/fapi/v1/ticker/price?symbol="+ses.sym)).price,w=ses.sup-ses.inf,m=[];
+  ses.p=p;
+  if(p<ses.stop)m.push("Rompió el stop loss: sal ahora");
+  else if(p>ses.sup+w*0.05)m.push("Se salió por arriba: cierra y toma la ganancia");
+  else if(p<ses.inf+w*0.1||p>ses.sup-w*0.1)m.push("Cerca del borde del rango");
+  if(Date.now()>=ses.end)m.push("Se acabó el tiempo: hora de salir");
+  ses.msg=m;renderSes();if(m.length)alerta(ses.base+": "+m.join(". "));
+ }catch(e){}
+}
+
+let lastS=null,watch=null,pf=null,tmpPh=null;
+try{pf=JSON.parse(localStorage.getItem("perfil")||"null")}catch(e){}
+function showPf(){const p=pf||{};$("pnm").value=p.n||"";$("pag").value=p.a||"";$("pav").innerHTML=p.f?`<img src="${p.f}">`:"+";$("pmsg").textContent="";$("pf").style.display="block"}
+function pickPh(){
+ const f=$("pph").files[0];if(!f)return;
+ const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{
+  const c=document.createElement("canvas"),s=Math.min(im.width,im.height);c.width=c.height=160;
+  c.getContext("2d").drawImage(im,(im.width-s)/2,(im.height-s)/2,s,s,0,0,160,160);
+  tmpPh=c.toDataURL("image/jpeg",0.8);$("pav").innerHTML=`<img src="${tmpPh}">`};im.src=r.result};r.readAsDataURL(f);
+}
+function savePf(){
+ const n=$("pnm").value.trim(),a=+$("pag").value;
+ if(!n){$("pmsg").textContent="Escribe tu nombre.";return}
+ pf={n,a:a||"",f:tmpPh||(pf&&pf.f)||""};
+ try{localStorage.setItem("perfil",JSON.stringify(pf))}catch(e){}
+ $("pf").style.display="none";renderHd();
+}
+function renderHd(){
+ $("av").innerHTML=pf&&pf.f?`<img src="${pf.f}">`:(pf?pf.n[0].toUpperCase():"R");
+ $("hi").textContent=pf?"Hola, "+pf.n:"Ricardo Traidin";
+ $("mn").textContent=pf&&pf.a&&pf.a<18?"Binance Futuros solo permite operar desde los 18 años. Usa la app solo para aprender.":"";
+}
+async function mercado(all){
+ const top=all.filter(x=>info&&info[x.symbol]).sort((a,b)=>b.quoteVolume-a.quoteVolume).slice(0,100);
+ const ch=x=>+x.priceChangePercent,br=top.filter(x=>ch(x)>0).length/top.length*100;
+ const by=[...top].sort((a,b)=>ch(b)-ch(a)),nm=x=>info[x.symbol].base+" "+(ch(x)>0?"+":"")+ch(x).toFixed(1)+"%";
+ const btc=all.find(x=>x.symbol==="BTCUSDT"),eth=all.find(x=>x.symbol==="ETHUSDT");
+ let b7=null,fr=null,ls=null,fg=null;
+ try{const k=await get("/fapi/v1/klines?symbol=BTCUSDT&interval=1d&limit=8");b7=(+k[7][4]-+k[0][4])/+k[0][4]*100}catch(e){}
+ try{const p=await get("/fapi/v1/premiumIndex"),st=new Set(top.map(x=>x.symbol)),a=p.filter(x=>st.has(x.symbol)).map(x=>+x.lastFundingRate);fr=a.reduce((m,v)=>m+v,0)/a.length}catch(e){}
+ try{ls=+(await get("/futures/data/globalLongShortAccountRatio?symbol=BTCUSDT&period=1h&limit=1"))[0].longShortRatio}catch(e){}
+ try{fg=(await (await fetch("https://api.alternative.me/fng/")).json()).data[0]}catch(e){}
+ let r=0;const a24=Math.abs(ch(btc));
+ if(a24>4)r+=2;else if(a24>2.5)r+=1;
+ if(fg&&(+fg.value<25||+fg.value>75))r+=1;
+ if(fr!=null&&Math.abs(fr)>0.0003)r+=1;
+ if(br<30||br>70)r+=1;
+ if(ls&&(ls>2||ls<0.6))r+=1;
+ const v=r>=4?["Mercado agitado","#f0647a","Mejor no operar hoy, o usa montos mínimos."]:r>=2?["Mercado mixto","#f5b84a","Opera con rangos estrechos y capital pequeño."]:["Mercado tranquilo","#35d0a0","Buenas condiciones para un bot de rejilla."];
+ const es={"Extreme Fear":"Miedo extremo","Fear":"Miedo","Neutral":"Neutral","Greed":"Codicia","Extreme Greed":"Codicia extrema"};
+ const c=(v)=>v>=0?"#35d0a0":"#f0647a",pc=v=>(v>=0?"+":"")+v.toFixed(2)+"%";
+ $("mk").innerHTML=`<div class="t">Mercado hoy</div><div class="box"><div class="nm" style="color:${v[1]}">${v[0]}</div><div>${v[2]}</div><div class="g2">
+ <div><div class="k">Bitcoin 24 h</div><div class="v" style="color:${c(ch(btc))}">${pc(ch(btc))}</div></div>
+ <div><div class="k">Bitcoin 7 días</div><div class="v" style="color:${b7==null?"inherit":c(b7)}">${b7==null?"-":pc(b7)}</div></div>
+ <div><div class="k">Ethereum 24 h</div><div class="v" style="color:${c(ch(eth))}">${pc(ch(eth))}</div></div>
+ <div><div class="k">Monedas que suben</div><div class="v">${br.toFixed(0)}%</div></div>
+ <div><div class="k">Funding promedio</div><div class="v">${fr==null?"-":(fr*100).toFixed(3)+"%"}</div></div>
+ <div><div class="k">Largos vs cortos BTC</div><div class="v">${ls?ls.toFixed(2):"-"}</div></div>
+ <div><div class="k">Miedo y codicia</div><div class="v">${fg?fg.value+" · "+(es[fg.value_classification]||fg.value_classification):"-"}</div></div></div>
+ <div class="k" style="margin-top:8px">Suben más: ${by.slice(0,3).map(nm).join(", ")}</div>
+ <div class="k">Bajan más: ${by.slice(-3).reverse().map(nm).join(", ")}</div>
+ <div class="k" style="margin-top:6px">Datos públicos de Binance y alternative.me. No se copian otras apps: se usan las mismas fuentes abiertas.</div></div>`;
+}
+const dj=()=>{try{return JSON.parse(localStorage.getItem("diario")||"[]")}catch(e){return[]}};
+function saveRes(){
+ const v=parseFloat($("rs").value);if(isNaN(v)||!lastS)return;
+ const a=dj();a.push({t:Date.now(),b:lastS.base,r:v});
+ try{localStorage.setItem("diario",JSON.stringify(a))}catch(e){}
+ $("rs").value="";$("fin").style.display="none";renderDiario();
+}
+function saveLim(){try{localStorage.setItem("lim",$("lim").value)}catch(e){}renderDiario()}
+function delDia(b){if(window.__d){try{localStorage.removeItem("diario")}catch(e){}window.__d=0;renderDiario()}else{window.__d=1;b.textContent="Toca otra vez para borrar"}}
+function renderDiario(){
+ const a=dj(),d=new Date().toDateString(),hoy=a.filter(x=>new Date(x.t).toDateString()===d).reduce((s,x)=>s+x.r,0);
+ const tot=a.reduce((s,x)=>s+x.r,0),w=a.filter(x=>x.r>0).length,lim=+$("lim").value||0;
+ $("lm").innerHTML=lim&&hoy<=-lim?`<div class="box al"><div class="v">Llegaste a tu límite de pérdida de hoy (${hoy.toFixed(2)} USDT). Para por hoy.</div></div>`:"";
+ $("dia").innerHTML=a.length?`<div class="t">Diario</div><div class="box"><div class="g2"><div><div class="k">Total</div><div class="v" style="color:${tot>=0?"#35d0a0":"#f0647a"}">${tot.toFixed(2)} USDT</div></div><div><div class="k">Hoy</div><div class="v">${hoy.toFixed(2)} USDT</div></div><div><div class="k">Ganadas</div><div class="v">${w}</div></div><div><div class="k">Perdidas</div><div class="v">${a.length-w}</div></div></div>${a.slice(-5).reverse().map(x=>`<div class="k" style="margin-top:6px">${new Date(x.t).toLocaleString()} · ${x.b} · ${x.r>0?"+":""}${x.r} USDT</div>`).join("")}<button class="s" onclick="delDia(this)">Borrar diario</button></div>`:"";
+}
+function toggleWatch(){
+ if(!g)return;const c=g.c;
+ if(watch&&watch.sym===c.sym){watch=null;$("wb").textContent="Avisarme en la zona de entrada";return}
+ watch={sym:c.sym,base:c.base,t:c.inf+(c.sup-c.inf)*0.3,inf:c.inf};
+ $("wb").textContent="Aviso activado (hasta "+fmt(watch.t)+"). Toca para quitar";
+}
+setInterval(async()=>{
+ if(!watch)return;
+ try{const p=+(await get("/fapi/v1/ticker/price?symbol="+watch.sym)).price;
+  if(p<=watch.t&&p>=watch.inf){alerta(watch.base+" llegó a tu zona de entrada: "+fmt(p));$("st").textContent=watch.base+" en zona de entrada ("+fmt(p)+")";watch=null;$("wb").textContent="Avisarme en la zona de entrada"}}catch(e){}
+},15000);
+function fb(t,ok){const x=document.createElement("textarea");x.value=t;document.body.appendChild(x);x.select();try{document.execCommand("copy");ok()}catch(e){}x.remove()}
+function copiar(){
+ if(!g||!g.an||!g.an.bt)return;
+ const a=g.an,c=g.c,b=a.bt;
+ const t=`${c.base}/USDT precio ${fmt(g.k[g.k.length-1][1])}. Rango del bot ${fmt(c.inf)} a ${fmt(c.sup)}, ${c.g} rejillas, stop ${fmt(c.stop)}. Capital ${$("cap").value} USDT x${$("lev").value}. Cambio 7 días ${a.c7.toFixed(2)}%, 24 h ${a.c24.toFixed(2)}%, 4 h ${a.c4.toFixed(2)}%. RSI ${a.rsi.toFixed(0)}. Movimiento de hoy ${a.vr.toFixed(1)} veces lo normal. Funding ${isNaN(a.fr)||a.fr==null?"?":(a.fr*100).toFixed(3)+"%"}. Prueba 7 días: ${b.v} vueltas, dentro del rango ${b.pct.toFixed(0)}% del tiempo, ${b.stop?"tocó":"no tocó"} el stop. ¿Conviene entrar ahora y qué riesgos ves?`;
+ const ok=()=>{$("cb").textContent="Copiado. Pégalo en Claude";setTimeout(()=>$("cb").textContent="Copiar análisis para Claude",3000)};
+ try{navigator.clipboard.writeText(t).then(ok,()=>fb(t,ok))}catch(e){fb(t,ok)}
+}
+async function backtest(c){
+ const k=await get("/fapi/v1/klines?symbol="+c.sym+"&interval=15m&limit=672");
+ const st=(c.sup-c.inf)/c.g;let v=0,prev=-1,inn=0,stop=false;
+ k.forEach(x=>{const p=+x[4];if(+x[3]<c.stop)stop=true;
+  if(p>=c.inf&&p<=c.sup){inn++;const i=Math.floor((p-c.inf)/st);if(prev>=0&&i>prev)v+=i-prev;prev=i}else prev=-1});
+ return{v,pct:inn/k.length*100,stop};
+}
+let g=null;
+async function chart(sym){
+ const c=res.find(x=>x.sym===sym);if(!c)return;
+ closeChart();g={c,k:[],ws:null,poll:null,iv:"1m"};
+ $("civ").value="1m";$("cvt").textContent=c.base+"/USDT";$("cv").style.display="block";
+ $("cva").innerHTML="";$("wb").textContent=watch&&watch.sym===c.sym?"Aviso activado. Toca para quitar":"Avisarme en la zona de entrada";$("cb").textContent="Copiar análisis para Claude";await loadK();openWs();loadAn();
+}
+async function loadK(){
+ if(!g)return;
+ try{g.k=(await get("/fapi/v1/klines?symbol="+g.c.sym+"&interval="+g.iv+"&limit=120")).map(x=>[+x[0],+x[4]]);draw()}catch(e){}
+}
+function openWs(){
+ const me=g;
+ try{
+  me.ws=new WebSocket("wss://fstream.binance.com/ws/"+me.c.sym.toLowerCase()+"@kline_"+me.iv);
+  me.ws.onmessage=e=>{
+   if(g!==me)return;
+   const d=JSON.parse(e.data).k,a=me.k;
+   if(a.length&&a[a.length-1][0]===d.t)a[a.length-1][1]=+d.c;else{a.push([d.t,+d.c]);if(a.length>120)a.shift()}
+   draw();
+  };
+  me.ws.onerror=()=>{if(g===me&&!me.poll)me.poll=setInterval(loadK,3000)};
+ }catch(e){me.poll=setInterval(loadK,3000)}
+}
+function stopFeed(){if(g){try{g.ws&&g.ws.close()}catch(e){}clearInterval(g.poll)}}
+function closeChart(){stopFeed();g=null;$("cv").style.display="none"}
+async function chInt(){if(!g)return;stopFeed();g.iv=$("civ").value;g.poll=null;await loadK();openWs()}
+function startFromChart(){const s=g&&g.c.sym;closeChart();if(s)go(s)}
+async function loadAn(){
+ const me=g;
+ try{
+  const k=await get("/fapi/v1/klines?symbol="+me.c.sym+"&interval=1h&limit=168");
+  if(g!==me)return;
+  const cl=k.map(x=>+x[4]),hi=k.map(x=>+x[2]),lo=k.map(x=>+x[3]),n=cl.length;
+  const rg=i=>(hi[i]-lo[i])/cl[i]*100,avg=a=>a.reduce((s,v)=>s+v,0)/a.length;
+  let up=0,dn=0;
+  for(let i=n-14;i<n;i++){const d=cl[i]-cl[i-1];if(d>0)up+=d;else dn-=d}
+  const rsi=dn===0?100:100-100/(1+up/dn);
+  const v24=avg(Array.from({length:24},(_,i)=>rg(n-24+i))),vPrev=avg(Array.from({length:n-24},(_,i)=>rg(i)));
+  let fr=null;try{fr=+(await get("/fapi/v1/premiumIndex?symbol="+me.c.sym)).lastFundingRate}catch(e){}
+  let bt=null;try{bt=await backtest(me.c)}catch(e){}
+  const hv=Array(24).fill(0),hc=Array(24).fill(0);
+  k.forEach((x,i)=>{const h=new Date(+x[0]).getHours();hv[h]+=rg(i);hc[h]++});
+  const calm=hv.map((v,h)=>[hc[h]?v/hc[h]:99,h]).sort((a,b)=>a[0]-b[0]).slice(0,3).map(x=>x[1]).sort((a,b)=>a-b);
+  me.an={h7:Math.max(...hi),l7:Math.min(...lo),c7:(cl[n-1]-cl[0])/cl[0]*100,c24:(cl[n-1]-cl[n-25])/cl[n-25]*100,
+   h24:Math.max(...hi.slice(-24)),l24:Math.min(...lo.slice(-24)),rsi,vr:v24/vPrev,calm,c4:(cl[n-1]-cl[n-5])/cl[n-5]*100,fr,bt};
+  renderAn(true);
+ }catch(e){}
+}
+function renderAn(f){
+ if(!g||!g.an)return;
+ const t=Date.now();if(!f&&t-(g.ta||0)<5000)return;g.ta=t;
+ const a=g.an,c=g.c,p=g.k[g.k.length-1][1],pos=(p-c.inf)/(c.sup-c.inf),out=p<c.stop||p>c.sup;
+ let r=0;const tips=[];
+ if(out){r+=3;tips.push("El precio está fuera del rango del bot: no entres ahora, espera a que vuelva adentro.")}
+ if(Math.abs(a.c7)>10)r+=2;else if(Math.abs(a.c7)>5)r+=1;
+ if(a.vr>1.5){r+=2;tips.push("Hoy se mueve mucho más de lo normal: mejor espera a que se calme.")}else if(a.vr>1.2)r+=1;
+ if(a.rsi>70){r+=1;tips.push("Subió muy rápido (RSI "+a.rsi.toFixed(0)+"): puede corregir hacia abajo. Espera un retroceso.")}
+ else if(a.rsi<30){r+=1;tips.push("Cayó muy rápido (RSI "+a.rsi.toFixed(0)+"): puede seguir cayendo. Espera a que se estabilice.")}
+ if(!out){
+  if(pos<0.3)tips.push("Está en la parte baja del rango: buena zona para entrar.");
+  else if(pos>0.7){r+=1;tips.push("Está en la parte alta del rango: mejor espera a que baje hacia el centro.")}
+  else tips.push("Está en la zona media del rango: entrada aceptable, mejor aún si baja un poco.");
+ }
+ tips.push("Horas más tranquilas de los últimos 7 días, en tu hora: "+a.calm.map(h=>h+":00").join(", ")+".");
+ const capN=+$("cap").value||10,levN=+$("lev").value,mid=(c.inf+c.sup)/2,loss=capN*levN*(mid-c.stop)/mid,liq=c.inf*(1-1/levN+0.005),b=a.bt;
+ if(c.stop<=liq){r+=2;tips.push("Con este apalancamiento te liquidarían antes del stop: baja el apalancamiento.")}
+ if(b&&b.stop){r+=2;tips.push("En la última semana este rango habría tocado el stop: riesgo alto.")}
+ const btText=b?`Prueba con la última semana: ${b.v} vueltas ≈ ${(b.v*c.gain).toFixed(3)} USDT, dentro del rango ${b.pct.toFixed(0)}% del tiempo, ${b.stop?"habría tocado el stop":"sin tocar el stop"}.`:"";
+ const rk=r>=4?["Alto","#f0647a"]:r>=2?["Medio","#f5b84a"]:["Bajo","#35d0a0"];
+ const cc=v=>v>=0?"#35d0a0":"#f0647a",ar=v=>(v>=0?"▲ ":"▼ ")+Math.abs(v).toFixed(2)+"%";
+ $("cva").innerHTML=`<div class="box"><div class="nm">Análisis</div><div class="g2">
+ <div><div class="k">Últimos 7 días</div><div class="v" style="color:${cc(a.c7)}">${ar(a.c7)}</div><div class="k">Máx ${fmt(a.h7)} · Mín ${fmt(a.l7)}</div></div>
+ <div><div class="k">Últimas 24 horas</div><div class="v" style="color:${cc(a.c24)}">${ar(a.c24)}</div><div class="k">Máx ${fmt(a.h24)} · Mín ${fmt(a.l24)}</div></div>
+ <div><div class="k">Movimiento de hoy</div><div class="v">${a.vr.toFixed(1)} veces lo normal</div></div>
+ <div><div class="k">Riesgo ahora</div><div class="v" style="color:${rk[1]}">${rk[0]}</div></div>
+ <div><div class="k">Últimas 4 horas</div><div class="v" style="color:${cc(a.c4)}">${ar(a.c4)}</div></div>
+ <div><div class="k">Funding por día</div><div class="v">${a.fr==null||isNaN(a.fr)?"-":(a.fr*100).toFixed(3)+"% · "+(Math.abs(a.fr)*3*capN*levN).toFixed(4)+" USDT"}</div></div>
+ <div><div class="k">Si toca el stop</div><div class="v" style="color:#f0647a">−${loss.toFixed(2)} USDT</div></div>
+ <div><div class="k">Liquidación aprox.</div><div class="v">${fmt(liq)}</div></div></div>
+ <div class="k" style="margin-top:8px">${btText}</div>
+ <div style="margin-top:10px">${tips.map(x=>"<div style='margin-bottom:6px'>• "+x+"</div>").join("")}</div>
+ <div class="k">Es una guía basada en indicadores. No garantiza ganancias: usa siempre el stop loss.</div></div>`;
+}
+function draw(){
+ if(!g||!g.k.length)return;
+ const cv=$("cc"),d=devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;
+ cv.width=W*d;cv.height=H*d;
+ const x=cv.getContext("2d");x.scale(d,d);
+ const a=g.k.map(v=>v[1]),c=g.c,last=a[a.length-1],R=W-56;
+ let hi=Math.max(...a,c.sup),lo=Math.min(...a,c.stop);const pd=(hi-lo)*0.08;hi+=pd;lo-=pd;
+ const Y=p=>H-(p-lo)/(hi-lo)*H,X=i=>i/(a.length-1||1)*R;
+ x.fillStyle="rgba(53,208,160,.12)";x.fillRect(0,Y(c.sup),R,Y(c.inf)-Y(c.sup));
+ x.font="11px sans-serif";
+ const L=(p,col,t)=>{x.strokeStyle=col;x.lineWidth=1;x.setLineDash([5,4]);x.beginPath();x.moveTo(0,Y(p));x.lineTo(R,Y(p));x.stroke();x.setLineDash([]);x.fillStyle=col;x.fillText(t+" "+fmt(p),4,Y(p)-3)};
+ L(c.sup,"#35d0a0","Máx");L(c.inf,"#35d0a0","Mín");L(c.stop,"#f0647a","Stop");
+ const up=last>=a[0],col=up?"#35d0a0":"#f0647a";
+ x.strokeStyle=col;x.lineWidth=2;x.beginPath();
+ a.forEach((p,i)=>i?x.lineTo(X(i),Y(p)):x.moveTo(X(i),Y(p)));x.stroke();
+ x.fillStyle=col;x.beginPath();x.arc(X(a.length-1),Y(last),4,0,7);x.fill();
+ x.fillText(fmt(last),R+6,Y(last)+4);
+ const pc=(last-a[0])/a[0]*100,dentro=last>=c.inf&&last<=c.sup;
+ $("cvp").innerHTML=`<span class="v" style="font-size:24px;color:${col}">${fmt(last)}</span> <span style="color:${col}">${up?"▲":"▼"} ${Math.abs(pc).toFixed(2)}%</span><div class="k">${dentro?"Dentro del rango del bot":(last>c.sup?"Por encima del rango":"Por debajo del rango")} · en vivo</div>`;renderAn();
+}
+setInterval(()=>{ses?check():(res.length&&scan())},120000);
+setInterval(renderSes,1000);
+try{const l=localStorage.getItem("lim");if(l)$("lim").value=l}catch(e){}
+renderDiario();
+renderHd();if(!pf)showPf();
+loadInfo().then(()=>get("/fapi/v1/ticker/24hr")).then(mercado).catch(()=>{});
+setInterval(()=>get("/fapi/v1/ticker/24hr").then(mercado).catch(()=>{}),300000);
+try{Notification.requestPermission()}catch(e){}
+</script></body></html>
