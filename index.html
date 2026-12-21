@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#070a0f">
 <meta name="mobile-web-app-capable" content="yes">
-<title>Ricardo Traidin Liquid</title>
+<title>Ricardo Traidin IA · Liquid Glass</title>
 <link rel="manifest" href="manifest.json">
 <style>
 :root{
@@ -13,7 +13,6 @@
   --glass:rgba(22,28,38,.68);
   --glass2:rgba(30,38,52,.55);
   --line:rgba(255,255,255,.10);
-  --line2:rgba(255,255,255,.18);
   --tx:#f2f6fb;
   --mut:#8d9bb0;
   --ac:#2fd3a0;
@@ -97,7 +96,7 @@ canvas{width:100%;background:rgba(10,14,20,.5);border-radius:16px;display:block;
 
 <div style="display:flex;align-items:center;gap:10px;margin-bottom:4px">
   <div class="ic" id="av" onclick="showPf()">R</div>
-  <div style="flex:1"><h1 id="hi">Ricardo</h1><div class="k" id="mn">Datos en vivo · Liquid Glass</div></div>
+  <div style="flex:1"><h1 id="hi">Ricardo</h1><div class="k" id="mn">IA en vivo · Sin API Key · Liquid Glass</div></div>
   <div class="pill" id="clock">--:--</div>
 </div>
 
@@ -110,7 +109,7 @@ canvas{width:100%;background:rgba(10,14,20,.5);border-radius:16px;display:block;
 <div id="p1" class="pane on">
   <div class="box">
     <div class="row">
-      <div style="flex:1.2"><label>Activo</label>
+      <div style="flex:1.2"><label>Moneda</label>
         <select id="ps" onchange="cambiarPred()">
           <option value="BTCUSDT">Bitcoin (BTC)</option>
           <option value="ETHUSDT">Ethereum (ETH)</option>
@@ -118,12 +117,22 @@ canvas{width:100%;background:rgba(10,14,20,.5);border-radius:16px;display:block;
           <option value="SOLUSDT">Solana (SOL)</option>
           <option value="XRPUSDT">XRP</option>
           <option value="DOGEUSDT">Dogecoin (DOGE)</option>
+          <option value="ADAUSDT">Cardano (ADA)</option>
+          <option value="AVAXUSDT">Avalanche (AVAX)</option>
+          <option value="LINKUSDT">Chainlink (LINK)</option>
+          <option value="DOTUSDT">Polkadot (DOT)</option>
+          <option value="LTCUSDT">Litecoin (LTC)</option>
+          <option value="TRXUSDT">TRON (TRX)</option>
+          <option value="SUIUSDT">Sui (SUI)</option>
+          <option value="TONUSDT">Toncoin (TON)</option>
+          <option value="PEPEUSDT">Pepe (PEPE)</option>
         </select>
       </div>
       <div><label>Ventana</label>
         <select id="ivs" onchange="cambiarPred()">
           <option value="300">5 min</option>
           <option value="900">15 min</option>
+          <option value="3600">1 hora</option>
         </select>
       </div>
     </div>
@@ -134,10 +143,19 @@ canvas{width:100%;background:rgba(10,14,20,.5);border-radius:16px;display:block;
     <button id="pb" onclick="pred()">Iniciar análisis en vivo</button>
   </div>
 
+  <!-- Decisión IA rápida -->
+  <div id="iaBox"></div>
+
+  <!-- Escáner multimoneda -->
+  <div class="t">IA · Escáner de oportunidades (¿en cuál entrar?)</div>
+  <div class="box" id="predScan"><div class="k">Analizando monedas…</div></div>
+
+  <!-- Análisis detallado moneda seleccionada -->
   <div id="prx"></div>
   <canvas id="pc" style="height:200px;margin-top:10px;display:none"></canvas>
   <div id="ptd"></div>
 
+  <!-- Deportes -->
   <div class="t">Deportes en vivo (ESPN público)</div>
   <div class="box"><div id="sports"><div class="k">Cargando partidos…</div></div></div>
 
@@ -163,7 +181,7 @@ canvas{width:100%;background:rgba(10,14,20,.5);border-radius:16px;display:block;
     <div class="row" style="margin-top:8px">
       <div><label>Límite pérdida diaria (USDT)</label><input id="lim" type="number" value="2" onchange="saveLim()"></div>
     </div>
-    <button onclick="scan()">Escanear mercado</button>
+    <button onclick="scan()">Escanear mercado con IA</button>
     <button class="s" onclick="showAll()">Ver todas las monedas</button>
   </div>
   <div id="st" class="k" style="margin:0 2px 10px">Listo.</div>
@@ -209,6 +227,7 @@ canvas{width:100%;background:rgba(10,14,20,.5);border-radius:16px;display:block;
 <script>
 const FB="https://fapi.binance.com";
 const SB="https://api.binance.com";
+const FEE=0.0004;
 let info=null,res=[],ses=null,busy=false,tk=null,mkv="";
 const $=i=>document.getElementById(i);
 const fmt=n=>n>=100?n.toFixed(2):n>=1?n.toFixed(3):n.toPrecision(4);
@@ -217,7 +236,7 @@ const ar=v=>(v>=0?"▲ ":"▼ ")+Math.abs(v).toFixed(2)+"%";
 
 async function api(path){
   try{const r=await fetch(FB+path);if(r.ok)return r.json()}catch(e){}
-  const alt=path.replace("/fapi/v1/","/api/v3/").replace("/futures/data/","/futures/data/");
+  const alt=path.replace("/fapi/v1/","/api/v3/");
   const r=await fetch(SB+alt);if(!r.ok)throw new Error("HTTP "+r.status);return r.json();
 }
 async function ext(u){const r=await fetch(u);if(!r.ok)throw new Error("HTTP "+r.status);return r.json()}
@@ -227,7 +246,7 @@ setInterval(()=>{const d=new Date();$("clock").textContent=d.toLocaleTimeString(
 function tab(n){
   $("p1").classList.toggle("on",n===1);$("p2").classList.toggle("on",n===2);
   $("tb1").classList.toggle("on",n===1);$("tb2").classList.toggle("on",n===2);
-  if(n===1){pred(true);loadSports()}else{predStop();loadInfo().then(()=>api("/fapi/v1/ticker/24hr")).then(mercado).catch(()=>{})}
+  if(n===1){pred(true);loadSports();scanPred()}else{predStop();loadInfo().then(()=>api("/fapi/v1/ticker/24hr")).then(mercado).catch(()=>{})}
 }
 try{const c=localStorage.getItem("cap");if(c)$("cap").value=c}catch(e){}
 
@@ -241,22 +260,22 @@ async function loadInfo(){
   });
 }
 
-/* ================= PREDICCIONES ================= */
+/* ================= PREDICCIONES + IA ================= */
 let pw=null,pk=[],predOn=false,lastSig=null,tend=null,psym="BTCUSDT",bw=0,bt0=0;
 const erf=x=>{const t=1/(1+0.3275911*Math.abs(x)),y=1-(((((1.061405429*t-1.453152027)*t)+1.421413741)*t-0.284496736)*t+0.254829592)*t*Math.exp(-x*x);return x>=0?y:-y};
 const Phi=z=>0.5*(1+erf(z/Math.SQRT2));
 const winSec=()=>+$("ivs").value||300;
 function openRef(){const v=+$("bi").value,c=pk[pk.length-1];return(v>0&&bw===c[0])?v:c[1]}
-function cambiarPred(){psym=$("ps").value;$("bu").value="";$("bi").value="";pk=[];lastSig=null;const was=predOn;predStop();if(was)pred(true)}
+function cambiarPred(){psym=$("ps").value;$("bu").value="";$("bi").value="";pk=[];lastSig=null;const was=predOn;predStop();scanPred();if(was)pred(true)}
 async function cargarPred(){
-  const iv=winSec()===900?"15m":"5m";
-  pk=(await api("/fapi/v1/klines?symbol="+psym+"&interval="+iv+"&limit=30")).map(x=>[+x[0],+x[1],+x[4],+x[2],+x[3]]);
+  let iv="5m";if(winSec()===900)iv="15m";if(winSec()===3600)iv="1h";
+  pk=(await api("/fapi/v1/klines?symbol="+psym+"&interval="+iv+"&limit=40")).map(x=>[+x[0],+x[1],+x[4],+x[2],+x[3]]);
 }
 function conectarPred(){
   try{pw&&pw.close()}catch(e){}
-  const iv=winSec()===900?"15m":"5m";
+  let iv="5m";if(winSec()===900)iv="15m";if(winSec()===3600)iv="1h";
   const w2=new WebSocket("wss://fstream.binance.com/ws/"+psym.toLowerCase()+"@kline_"+iv);pw=w2;
-  w2.onmessage=e=>{const d=JSON.parse(e.data).k,r=[d.t,+d.o,+d.c,+d.h,+d.l];if(pk.length&&pk[pk.length-1][0]===d.t)pk[pk.length-1]=r;else{pk.push(r);if(pk.length>30)pk.shift()}predDraw()};
+  w2.onmessage=e=>{const d=JSON.parse(e.data).k,r=[d.t,+d.o,+d.c,+d.h,+d.l];if(pk.length&&pk[pk.length-1][0]===d.t)pk[pk.length-1]=r;else{pk.push(r);if(pk.length>40)pk.shift()}predDraw()};
   w2.onclose=()=>{if(predOn&&pw===w2)setTimeout(async()=>{if(!predOn)return;try{await cargarPred()}catch(x){}conectarPred()},2000)};
   w2.onerror=()=>{};
 }
@@ -350,6 +369,44 @@ function drawPc(){
   x.fillStyle="#f5b84a";x.fillText("Inicial "+fmt(op),4,Y(op)-4);
   x.fillStyle=last>=op?"#2fd3a0":"#ff647c";x.fillText(fmt(last),R+4,Y(last)+4);
 }
+
+/* Escáner IA multimoneda: dice en cuál entrar */
+async function scanPred(){
+  const coins=["BTCUSDT","ETHUSDT","BNBUSDT","SOLUSDT","XRPUSDT","DOGEUSDT","ADAUSDT","AVAXUSDT","LINKUSDT","DOTUSDT","LTCUSDT","TRXUSDT","SUIUSDT","TONUSDT","PEPEUSDT"];
+  const W=winSec(),iv=W===300?"5m":W===900?"15m":"1h";
+  const out=[];
+  await Promise.all(coins.map(async sym=>{
+    try{
+      const k=await api("/fapi/v1/klines?symbol="+sym+"&interval="+iv+"&limit=30");
+      const c=k[k.length-1],open=+c[1],last=+c[4],diff=last-open;
+      const ds=[];for(let i=1;i<k.length-1;i++)ds.push(+k[i][4]-+k[i-1][4]);
+      const s=Math.sqrt(ds.reduce((a,v)=>a+v*v,0)/Math.max(1,ds.length))||1;
+      const left=Math.max(1,W-Math.floor(Date.now()/1000)%W);
+      const pUp=Math.min(0.99,Math.max(0.01,Phi(diff/(s*Math.sqrt(left/W)))));
+      out.push({sym,base:sym.replace("USDT",""),pUp,diff});
+    }catch(e){}
+  }));
+  out.sort((a,b)=>Math.abs(b.pUp-0.5)-Math.abs(a.pUp-0.5));
+  const best=out[0];
+  if(best){
+    const up=best.pUp>=0.5,prob=Math.round((up?best.pUp:1-best.pUp)*100);
+    const accion=prob>=65?(up?"ENTRAR UP":"ENTRAR DOWN"):"ESPERAR MEJOR SEÑAL";
+    $("iaBox").innerHTML=`<div class="box ${prob>=65?"ok":""}">
+      <div class="k">Decisión IA · ventana ${W/60} min</div>
+      <div class="nm" style="font-size:18px;color:${up?"#2fd3a0":"#ff647c"}">${accion} en ${best.base}</div>
+      <div class="gauge"><i style="width:${prob}%"></i></div>
+      <div class="k">Probabilidad estimada ${prob}% · Cambio actual ${best.diff>=0?"+":""}${best.diff.toFixed(4)}</div>
+    </div>`;
+  }
+  $("predScan").innerHTML=out.slice(0,8).map(x=>{
+    const up=x.pUp>=0.5,prob=Math.round((up?x.pUp:1-x.pUp)*100);
+    return `<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)">
+      <span class="v">${x.base}</span>
+      <span class="pill ${prob>=65?(up?"up":"dn"):"w"}">${prob>=65?(up?"UP":"DOWN"):"ESPERAR"} ${prob}%</span>
+    </div>`;
+  }).join("");
+}
+
 function calcSport(){
   const p=+$("sp").value/100,c=+$("sc").value;
   if(!p||!c){$("spx").textContent="Completa los dos campos.";return}
@@ -357,7 +414,7 @@ function calcSport(){
   $("spx").innerHTML=ev>0?`<span style="color:#2fd3a0">Hay valor: esperanza +${(ev*100).toFixed(1)}%</span>`:`<span style="color:#ff647c">Sin valor: esperanza ${(ev*100).toFixed(1)}%</span>`;
 }
 
-/* ================= DEPORTES (ESPN múltiples ligas) ================= */
+/* ================= DEPORTES (ESPN público) ================= */
 async function loadSports(){
   $("sports").innerHTML='<div class="k">Cargando partidos…</div>';
   const urls=[
@@ -405,9 +462,8 @@ function analyze(sym,k,cap,lev,fz){
   const entryOk=pos<0.3&&cr>=8?"ENTRAR AHORA":pos<0.5?"ESPERAR MEJOR PRECIO":"NO ENTRAR";
   return{fz,sym,base:info[sym].base,p,inf,sup,g,stop:inf-w*0.05,cr,amp,gain,dir,entryOk,score:cr*amp/(1+tr/10)};
 }
-const FEE=0.0004;
 async function scan(){
-  if(busy)return;busy=true;$("st").textContent="Escaneando mercado…";
+  if(busy)return;busy=true;$("st").textContent="Escaneando mercado con IA…";
   try{
     await loadInfo();
     const cap=+$("cap").value||10,lev=+$("lev").value;
@@ -437,7 +493,7 @@ function card(c,best){
       <div><div class="k">Rebotes 24h</div><div class="v">${c.cr}</div></div>
     </div>
     <div class="box" style="margin:10px 0 0;background:rgba(10,14,20,.45);border-color:${c.entryOk.includes("AHORA")?"rgba(47,211,160,.55)":"rgba(255,255,255,.1)"}">
-      <div class="k">Análisis de entrada</div><div class="nm">${c.entryOk}</div>
+      <div class="k">Análisis de entrada IA</div><div class="nm">${c.entryOk}</div>
     </div>
     <button onclick="go('${c.sym}')">Iniciar sesión</button>
   </div>`;
@@ -447,11 +503,7 @@ function render(){
   $("best").innerHTML='<div class="t">Mejor opción para tu capital</div>'+card(res[0],1);
   $("list").innerHTML='<div class="t">Otras opciones</div>'+res.slice(1,10).map(c=>card(c,0)).join("");
 }
-function showAll(){
-  loadInfo().then(()=>api("/fapi/v1/ticker/24hr")).then(all=>{
-    tk=all;renderAll();
-  });
-}
+function showAll(){loadInfo().then(()=>api("/fapi/v1/ticker/24hr")).then(all=>{tk=all;renderAll()})}
 function renderAll(){
   if(!tk||!info)return;
   if(!$("aq"))$("all").innerHTML=`<div class="t">Todas las monedas (${Object.keys(info).length})</div><div class="box"><input id="aq" placeholder="Buscar moneda, ej. SOL" oninput="renderAll()"><div id="ar"></div></div>`;
@@ -651,9 +703,9 @@ setInterval(()=>{ses?check():null},10000);
 setInterval(renderSes,1000);
 try{const l=localStorage.getItem("lim");if(l)$("lim").value=l}catch(e){}
 renderDiario();renderHd();
-pred(true);loadSports();
+pred(true);loadSports();scanPred();
+setInterval(scanPred,120000);
 loadInfo().then(()=>api("/fapi/v1/ticker/24hr")).then(mercado).catch(()=>{});
-setInterval(()=>{tab(1);loadSports()},300000);
 setInterval(()=>loadInfo().then(()=>api("/fapi/v1/ticker/24hr")).then(mercado).catch(()=>{}),300000);
 </script>
 </body>
