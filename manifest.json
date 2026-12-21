@@ -1,16 +1,10 @@
 {
-  "name": "Ricardo Traidin Pro",
+  "name": "Ricardo Traidin IA",
   "short_name": "RicardoTraidin",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#0b0e13",
-  "theme_color": "#0b0e13",
+  "background_color": "#070a0f",
+  "theme_color": "#070a0f",
   "orientation": "portrait",
-  "icons": [
-    {
-      "src": "icon.png",
-      "sizes": "512x512",
-      "type": "image/png"
-    }
-  ]
+  "icons": [{"src":"icon.png","sizes":"512x512","type":"image/png"}]
 }
