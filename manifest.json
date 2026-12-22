@@ -1,10 +1,16 @@
 {
-  "name": "Ricardo Traidin IA",
-  "short_name": "RicardoTraidin",
+  "name": "Trading Liquid Glass",
+  "short_name": "TradingLG",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#070a0f",
-  "theme_color": "#070a0f",
+  "background_color": "#070b14",
+  "theme_color": "#070b14",
   "orientation": "portrait",
-  "icons": [{"src":"icon.png","sizes":"512x512","type":"image/png"}]
+  "icons": [
+    {
+      "src": "icon.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
 }
