@@ -20,9 +20,12 @@ jobs:
       - name: Android SDK
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0" || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0" "platform-tools" || true
 
-      - name: Copiar web al APK y preparar icono
+      - name: Configurar local.properties
+        run: echo "sdk.dir=$ANDROID_HOME" > local.properties
+
+      - name: Copiar web al APK y crear icono por defecto
         run: |
           mkdir -p app/src/main/assets
           cp index.html app/src/main/assets/index.html
