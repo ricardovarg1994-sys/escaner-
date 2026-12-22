@@ -237,7 +237,6 @@ const saveUsers=u=>localStorage.setItem(USERS_KEY,JSON.stringify(u));
 const getRequests=()=>{try{return JSON.parse(localStorage.getItem(REQUESTS_KEY)||'[]');}catch{return[];}};
 const saveRequests=r=>localStorage.setItem(REQUESTS_KEY,JSON.stringify(r));
 
-/* ==== PRE-CARGA CUENTA ADMIN ==== */
 (function ensureAdmin(){
   const users=getUsers();
   if(!users[ADMIN_EMAIL]){
@@ -266,12 +265,8 @@ function openApp(user){
   document.getElementById('planInfo').textContent=user.demo?'Modo Demo activo.':'Cuenta activa.';
   iniciarApp();
 }
-function entrarAdminDirecto(){
-  openApp({name:'Ricardo',last:'Vargas',email:ADMIN_EMAIL,plan:'Admin',demo:false});
-}
-function entrarDemo(){
-  openApp({name:'Demo',last:'',email:'demo@local',plan:'Demo',demo:true});
-}
+function entrarAdminDirecto(){ openApp({name:'Ricardo',last:'Vargas',email:ADMIN_EMAIL,plan:'Admin',demo:false}); }
+function entrarDemo(){ openApp({name:'Demo',last:'',email:'demo@local',plan:'Demo',demo:true}); }
 function logout(){
   localStorage.removeItem(SESSION_KEY); currentUser=null;
   document.getElementById('app-screen').classList.add('hidden');
@@ -307,7 +302,6 @@ if(saved){try{openApp(JSON.parse(saved));}catch{localStorage.removeItem(SESSION_
 const views=['view-signals','view-ia','view-bot','view-social','view-savings','view-alerts'];
 function showView(id){views.forEach(v=>document.getElementById(v).classList.toggle('hidden',v!==id));}
 
-/* ===== BINANCE / IA / GRÁFICAS ===== */
 const FB="https://fapi.binance.com",SB="https://api.binance.com";
 let predOn=true,pk=[],psym="BTCUSDT",pw=null,zoomFactor=1;
 async function api(path){
