@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Admin Global · Trading Liquid Glass</title>
+<style>
+:root{--bg:#070b14;--glass:rgba(255,255,255,.08);--border:rgba(255,255,255,.18);--text:#f3f6fc;--muted:#9aa7bd;--ok:#22c55e;--no:#ef4444}
+*{box-sizing:border-box;font-family:system-ui,-apple-system,sans-serif}
+body{margin:0;min-height:100vh;color:var(--text);background:radial-gradient(circle at 20% 10%,rgba(29,78,216,.45),transparent 45%),var(--bg);padding:16px 14px 40px}
+.glass{background:var(--glass);backdrop-filter:blur(18px);border:1px solid var(--border);border-radius:18px;padding:14px;margin-bottom:12px}
+button{background:rgba(255,255,255,.1);color:var(--text);border:1px solid var(--border);border-radius:10px;padding:8px 12px;cursor:pointer;font-size:13px}
+button.ok{background:rgba(34,197,94,.3);border-color:#4ade80;color:#86efac;font-weight:700}
+button.danger{background:rgba(239,68,68,.25);border-color:rgba(239,68,68,.6);color:#fca5a5}
+input,select{background:rgba(0,0,0,.38);color:var(--text);border:1px solid var(--border);border-radius:10px;padding:10px;width:100%}
+.muted{color:var(--muted);font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:8px 6px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top}
+</style>
+</head>
+<body>
+
+<div id="loginBox" class="glass" style="max-width:400px;margin:40px auto">
+  <h2 style="margin-top:0">Admin Global</h2>
+  <input id="admEmail" type="email" placeholder="Correo de administrador">
+  <input id="admPass" type="password" placeholder="Clave de administrador" style="margin-top:8px">
+  <button class="ok" style="margin-top:10px" onclick="loginAdmin()">Entrar al panel</button>
+  <p id="admErr" class="muted"></p>
+</div>
+
+<div id="panel" style="display:none">
+  <h2>Panel Administrador Global</h2>
+  <p class="muted">Bienvenido, Ricardo. Aquí gestionas solicitudes, usuarios y claves temporales.</p>
+
+  <div class="glass">
+    <button class="ok" onclick="loadRequests()">Recargar solicitudes</button>
+    <button onclick="exportJSON()">Exportar datos JSON</button>
+    <button class="danger" onclick="logoutAdmin()">Cerrar sesión admin</button>
+  </div>
+
+  <div class="glass" id="reqBox">
+    <h3 style="margin-top:0">Solicitudes pendientes</h3>
+    <div id="reqList" class="muted">Cargando…</div>
+  </div>
+
+  <div class="glass">
+    <h3 style="margin-top:0">Usuarios activos</h3>
+    <div id="userList" class="muted"></div>
+  </div>
+</div>
+
+<script>
+const ADMIN_EMAIL_OK = "ricardo.vargas1@hotmail.com";
+const ADMIN_PASS_OK = "24719256";
+
+const REQUESTS_KEY='tlg_requests_v1', USERS_KEY='tlg_users_v1';
+const getRequests=()=>{try{return JSON.parse(localStorage.getItem(REQUESTS_KEY)||'[]');}catch{return[];}};
+const saveRequests=r=>localStorage.setItem(REQUESTS_KEY,JSON.stringify(r));
+const getUsers=()=>{try{return JSON.parse(localStorage.getItem(USERS_KEY)||'{}');}catch{return{};}};
+const saveUsers=u=>localStorage.setItem(USERS_KEY,JSON.stringify(u));
+
+function loginAdmin(){
+  const e=document.getElementById('admEmail').value.trim().toLowerCase();
+  const p=document.getElementById('admPass').value;
+  if(e===ADMIN_EMAIL_OK && p===ADMIN_PASS_OK){
+    sessionStorage.setItem('tlg_admin_ok','1');
+    document.getElementById('loginBox').style.display='none';
+    document.getElementById('panel').style.display='block';
+    loadRequests();
+  }else{
+    document.getElementById('admErr').textContent='Correo o clave de administrador incorrectos.';
+  }
+}
+function logoutAdmin(){
+  sessionStorage.removeItem('tlg_admin_ok');
+  document.getElementById('panel').style.display='none';
+  document.getElementById('loginBox').style.display='block';
+}
+if(sessionStorage.getItem('tlg_admin_ok')==='1'){
+  document.getElementById('loginBox').style.display='none';
+  document.getElementById('panel').style.display='block';
+  loadRequests();
+}
+
+function genPass(){
+  const chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s='';
+  for(let i=0;i<8;i++) s+=chars[Math.floor(Math.random()*chars.length)];
+  return s;
+}
+function loadRequests(){
+  const reqs=getRequests(), list=document.getElementById('reqList');
+  if(!reqs.length){ list.innerHTML='<div class="muted">No hay solicitudes todavía.</div>'; renderUsers(); return; }
+  list.innerHTML=reqs.map((r,idx)=>`
+    <div class="glass" style="margin-bottom:10px">
+      <strong>${r.name} ${r.last}</strong><br>
+      <span class="muted">País: ${r.country} · WhatsApp: ${r.code} ${r.phone}</span><br>
+      <span class="muted">Correo: ${r.email}</span><br>
+      <span class="muted">Estado: ${r.status} · Fecha: ${r.date}</span><br>
+      ${r.tempPass?`<span class="muted">Clave temporal: <strong>${r.tempPass}</strong></span><br>`:''}
+      <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">
+        <button class="ok" onclick="approve(${idx})">Aprobar y generar clave</button>
+        <button onclick="contactWA(${idx})">Enviar por WhatsApp</button>
+        <button onclick="contactMail(${idx})">Enviar por Correo</button>
+        <button class="danger" onclick="removeReq(${idx})">Borrar</button>
+      </div>
+    </div>`).join('');
+  renderUsers();
+}
+function approve(idx){
+  const reqs=getRequests(), r=reqs[idx]; if(!r) return;
+  const pass=genPass(); r.status='approved'; r.tempPass=pass; saveRequests(reqs);
+  const users=getUsers();
+  users[r.email]={name:r.name,last:r.last,email:r.email,pass,plan:'Gratis',status:'active',demo:false,phone:r.code+' '+r.phone,country:r.country};
+  saveUsers(users);
+  const msg=`Hola ${r.name}, tu cuenta de Trading Liquid Glass fue aprobada.\nCorreo: ${r.email}\nClave temporal: ${pass}`;
+  navigator.clipboard?.writeText(msg).catch(()=>{});
+  alert('Cuenta aprobada. Clave temporal: '+pass+'\n(El mensaje fue copiado al portapapeles)');
+  loadRequests();
+}
+function contactWA(idx){
+  const r=getRequests()[idx]; if(!r) return;
+  const phone=(r.code+r.phone).replace(/\D/g,'');
+  const msg=encodeURIComponent(`Hola ${r.name}, tu cuenta en Trading Liquid Glass fue aprobada. Tu clave temporal es: ${r.tempPass||'(genera primero)'}`);
+  window.open('https://wa.me/'+phone+'?text='+msg,'_blank');
+}
+function contactMail(idx){
+  const r=getRequests()[idx]; if(!r) return;
+  const subject=encodeURIComponent('Tu cuenta de Trading Liquid Glass');
+  const body=encodeURIComponent(`Hola ${r.name} ${r.last},\n\nTu cuenta fue aprobada.\nCorreo: ${r.email}\nClave temporal: ${r.tempPass||'(genera primero)'}\n\nIngresa a la app.`);
+  window.location.href=`mailto:${r.email}?subject=${subject}&body=${body}`;
+}
+function removeReq(idx){ const reqs=getRequests(); reqs.splice(idx,1); saveRequests(reqs); loadRequests(); }
+function renderUsers(){
+  const users=getUsers();
+  const entries=Object.values(users).filter(u=>!u.status||u.status==='active');
+  document.getElementById('userList').innerHTML=entries.length
+    ? `<table><tr><th>Nombre</th><th>Correo</th><th>Clave</th><th>Plan</th></tr>${entries.map(u=>`<tr><td>${u.name} ${u.last||''}</td><td>${u.email}</td><td>${u.pass||''}</td><td>${u.plan||'Gratis'}</td></tr>`).join('')}</table>`
+    : '<div class="muted">Sin usuarios activos aún.</div>';
+}
+function exportJSON(){
+  const data={requests:getRequests(),users:getUsers()};
+  const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='trading-liquid-glass-backup.json'; a.click();
+}
+window.addEventListener('storage',e=>{ if(e.key===REQUESTS_KEY||e.key===USERS_KEY) loadRequests(); });
+</script>
+</body>
+</html>
