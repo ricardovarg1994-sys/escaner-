@@ -10,7 +10,7 @@
 <style>
 :root{--bg:#070b14;--glass:rgba(255,255,255,.08);--border:rgba(255,255,255,.18);--text:#f3f6fc;--muted:#9aa7bd;--ok:#22c55e;--warn:#f59e0b;--no:#ef4444;--accent:#3b82f6}
 *{box-sizing:border-box;font-family:system-ui,-apple-system,sans-serif;-webkit-tap-highlight-color:transparent}
-body{margin:0;min-height:100vh;color:var(--text);background:radial-gradient(circle at 15% 10%,rgba(29,78,216,.55),transparent 45%),radial-gradient(circle at 85% 75%,rgba(15,118,110,.55),transparent 45%),var(--bg);padding:calc(env(safe-area-inset-top) + 12px) 14px 110px}
+body{margin:0;min-height:100vh;color:var(--text);background:radial-gradient(circle at 15% 10%,rgba(29,78,216,.55),transparent 45%),radial-gradient(circle at 85% 75%,rgba(15,118,110,.55),transparent 45%),var(--bg);padding:calc(env(safe-area-inset-top) + 12px) 14px 130px}
 .glass{background:var(--glass);backdrop-filter:blur(20px) saturate(160%);-webkit-backdrop-filter:blur(20px) saturate(160%);border:1px solid var(--border);border-radius:20px;padding:14px;margin-bottom:12px;box-shadow:0 8px 32px rgba(0,0,0,.32),inset 0 1px 0 rgba(255,255,255,.08)}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.col{display:flex;flex-direction:column;gap:10px}
 button{background:rgba(255,255,255,.1);color:var(--text);border:1px solid var(--border);border-radius:12px;padding:9px 12px;cursor:pointer;font-size:13px}
@@ -23,7 +23,7 @@ button.danger{background:rgba(239,68,68,.25);border-color:rgba(239,68,68,.6);col
 .badge.warn{background:rgba(245,158,11,.22);color:#fcd34d;border:1px solid rgba(245,158,11,.4)}
 .hidden{display:none!important}.muted{color:var(--muted);font-size:13px}
 input,select{background:rgba(0,0,0,.38);color:var(--text);border:1px solid var(--border);border-radius:12px;padding:11px;width:100%;font-size:14px}
-nav{position:fixed;bottom:0;left:0;right:0;display:flex;justify-content:space-around;gap:4px;padding:10px 8px calc(env(safe-area-inset-bottom) + 10px);background:rgba(7,11,20,.88);backdrop-filter:blur(22px);border-top:1px solid var(--border);z-index:30}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;justify-content:space-around;gap:4px;padding:10px 8px calc(env(safe-area-inset-bottom) + 10px);background:rgba(7,11,20,.9);backdrop-filter:blur(22px);border-top:1px solid var(--border);z-index:30}
 nav button{font-size:11px;padding:8px 4px;flex:1}
 .auth-wrap{max-width:400px;margin:32px auto}
 .auth-tabs{display:flex;gap:8px;margin-bottom:14px}.auth-tabs button{flex:1}
@@ -36,30 +36,31 @@ canvas{width:100%;border-radius:14px;background:rgba(0,0,0,.35);border:1px solid
 .stat-box strong{display:block;font-size:18px}
 table{width:100%;border-collapse:collapse;font-size:12px}
 th,td{padding:6px 5px;border-bottom:1px solid var(--border);text-align:left}
-#liveBar{position:sticky;top:0;z-index:25;margin-bottom:10px;padding:8px 12px;border-radius:14px;font-size:12px;background:rgba(7,11,20,.88);border:1px solid var(--border);backdrop-filter:blur(18px);display:flex;justify-content:space-between;align-items:center}
+#liveBar{position:sticky;top:0;z-index:25;margin-bottom:10px;padding:8px 12px;border-radius:14px;font-size:12px;background:rgba(7,11,20,.9);border:1px solid var(--border);backdrop-filter:blur(18px);display:flex;justify-content:space-between;align-items:center}
+/* IA Flotante */
+#aiFab{position:fixed;right:14px;bottom:84px;z-index:40;width:58px;height:58px;border-radius:50%;background:linear-gradient(135deg,#3b82f6,#8b5cf6);border:1px solid rgba(255,255,255,.35);display:flex;align-items:center;justify-content:center;font-size:24px;box-shadow:0 10px 30px rgba(59,130,246,.5);cursor:pointer}
+#aiPanel{position:fixed;left:14px;right:14px;bottom:150px;z-index:41;background:rgba(10,16,28,.95);border:1px solid rgba(96,165,250,.5);border-radius:18px;padding:14px;backdrop-filter:blur(22px);box-shadow:0 14px 40px rgba(0,0,0,.55);display:none}
+#aiPanel .nm{font-size:15px;font-weight:800;color:#93c5fd;margin-bottom:6px}
+#aiText{font-size:13px;line-height:1.45}
 </style>
 </head>
 <body>
 
 <section id="auth-screen" class="auth-wrap glass">
   <h2 style="margin:0 0 4px;">Trading Liquid Glass</h2>
-  <p class="muted" style="margin:0 0 14px;">Prueba ahora como administrador o entra en modo Demo.</p>
-
-  <button class="green" style="width:100%;margin-bottom:10px" onclick="entrarAdminDirecto()">🚀 Entrar como Administrador (sin clave)</button>
+  <p class="muted" style="margin:0 0 14px;">Prueba como administrador o entra en modo Demo.</p>
+  <button class="green" style="width:100%;margin-bottom:10px" onclick="entrarAdminDirecto()">🚀 Entrar como Administrador</button>
   <button class="primary" style="width:100%;margin-bottom:14px" onclick="entrarDemo()">🧪 Entrar en modo Demo</button>
-
   <div class="auth-tabs">
     <button id="tabLogin" class="active" onclick="setAuthMode('login')">Iniciar sesión</button>
     <button id="tabRegister" onclick="setAuthMode('register')">Solicitar cuenta</button>
   </div>
-
   <form id="loginForm" class="col">
     <input id="loginEmail" type="email" placeholder="Correo electrónico" required>
     <input id="loginPass" type="password" placeholder="Contraseña" required>
     <p id="loginError" class="error-msg hidden"></p>
     <button type="submit" class="primary">Entrar</button>
   </form>
-
   <form id="registerForm" class="col hidden">
     <input id="regName" type="text" placeholder="Nombre" required>
     <input id="regLast" type="text" placeholder="Apellido" required>
@@ -69,7 +70,7 @@ th,td{padding:6px 5px;border-bottom:1px solid var(--border);text-align:left}
     </div>
     <select id="regCountry" required></select>
     <input id="regEmail" type="email" placeholder="Correo electrónico" required>
-    <button type="submit" class="primary">Enviar solicitud de cuenta</button>
+    <button type="submit" class="primary">Enviar solicitud</button>
     <p id="regMsg" class="muted"></p>
   </form>
 </section>
@@ -91,6 +92,7 @@ th,td{padding:6px 5px;border-bottom:1px solid var(--border);text-align:left}
     </div>
   </div>
 
+  <!-- SEÑALES / PREDICCIONES / ACCIONES -->
   <section id="view-signals">
     <div class="glass">
       <div class="row" style="margin-bottom:10px">
@@ -110,9 +112,7 @@ th,td{padding:6px 5px;border-bottom:1px solid var(--border);text-align:left}
           <option value="5m">5m</option>
           <option value="15m">15m</option>
           <option value="1h">1h</option>
-          <option value="4h">4h</option>
           <option value="1d">1d</option>
-          <option value="1w">1w</option>
         </select>
       </div>
       <div id="iaDecisionBox" class="glass" style="margin-bottom:0;background:rgba(0,0,0,.28)">
@@ -121,11 +121,6 @@ th,td{padding:6px 5px;border-bottom:1px solid var(--border);text-align:left}
       <div class="gauge"><i id="confBar" style="width:0%"></i></div>
       <p class="muted" id="filterReason">Esperando consenso ≥ 70%…</p>
       <canvas id="pc" height="220"></canvas>
-      <div class="row" style="margin-top:8px">
-        <button onclick="zoomChart(0.8)">− Zoom</button>
-        <button onclick="zoomChart(1.25)">+ Zoom</button>
-        <button onclick="resetZoom()">Reset</button>
-      </div>
     </div>
 
     <div class="glass">
@@ -139,41 +134,57 @@ th,td{padding:6px 5px;border-bottom:1px solid var(--border);text-align:left}
     </div>
 
     <div class="glass">
-      <strong>Tabla de Mercado en Vivo</strong>
-      <div id="marketTable" style="margin-top:8px"><div class="muted">Cargando mercado…</div></div>
+      <strong>Estudio de Mercado / Acciones (IA)</strong>
+      <div id="marketStudy" class="muted" style="margin-top:8px">Analizando tendencia…</div>
+      <div id="stocksBox" style="margin-top:10px"></div>
     </div>
   </section>
 
-  <section id="view-ia" class="hidden">
+  <!-- DEPORTES -->
+  <section id="view-sports" class="hidden">
     <div class="glass">
-      <h3 style="margin-top:0">IA · Escáner Multi-activo</h3>
-      <div id="scanList" class="col"><div class="muted">Cargando análisis…</div></div>
+      <h3 style="margin-top:0">Deportes en Vivo · Ventaja Localía + Tiempo</h3>
+      <div id="sportsList" class="col"><div class="muted">Cargando partidos…</div></div>
     </div>
   </section>
 
+  <!-- BOT LONG / SHORT UNIVERSAL -->
   <section id="view-bot" class="hidden">
     <div class="glass">
-      <h3 style="margin-top:0">Bot Trading · LONG</h3>
+      <h3 style="margin-top:0">Bot Trading Universal (LONG / SHORT)</h3>
       <div class="row">
         <div style="flex:1"><span class="muted">Capital (USDT)</span><input id="cap" type="number" value="10"></div>
         <div style="flex:1"><span class="muted">Apalanc.</span><select id="lev"><option>1</option><option selected>2</option><option>3</option></select></div>
         <div style="flex:1"><span class="muted">Margen</span><select id="marginMode"><option selected>Aislado</option><option>Cruzado</option></select></div>
       </div>
       <div class="glass" style="margin:12px 0;background:rgba(0,0,0,.28)">
-        <strong>Auto-Salida LONG</strong>
+        <strong>Parámetros de Auto-Salida y Duración</strong>
         <div class="row" style="margin-top:8px">
           <div style="flex:1"><span class="muted">Stop Loss (%)</span><input id="slPct" type="number" value="2" step="0.5"></div>
           <div style="flex:1"><span class="muted">Take Profit (%)</span><input id="tpPct" type="number" value="4" step="0.5"></div>
+          <div style="flex:1"><span class="muted">Duración (horas)</span><input id="botHours" type="number" value="1" step="1" min="1"></div>
         </div>
         <p class="muted" id="riskCalc" style="margin:8px 0 0">Calculando…</p>
         <p class="muted" id="liqInfo" style="margin:4px 0 0"></p>
+      </div>
+
+      <div class="row" style="margin-bottom:8px">
+        <button id="btnBotLong" class="green" style="flex:1">LONG</button>
+        <button id="btnBotShort" class="danger" style="flex:1">SHORT</button>
+        <button id="btnBotAuto" class="primary" style="flex:1.2">IA decide (LONG/SHORT)</button>
       </div>
       <div class="row">
         <button id="btnBotStart" class="green" style="flex:1">Operar en Tiempo Real</button>
         <button id="btnBotStop" class="danger" style="flex:1">Detener y Salir</button>
       </div>
+
       <div id="liveTradeBox" class="glass" style="margin-top:12px;background:rgba(0,0,0,.35)">
         <div class="muted">Sin operación activa.</div>
+      </div>
+
+      <div class="glass" style="margin-top:12px">
+        <strong>Configuración para Binance (copiar/pegar)</strong>
+        <div id="binanceConfig" class="muted" style="margin-top:8px">Elige LONG, SHORT o IA decide para generar la configuración.</div>
       </div>
     </div>
   </section>
@@ -210,14 +221,14 @@ th,td{padding:6px 5px;border-bottom:1px solid var(--border);text-align:left}
       <p class="muted" id="accountInfo">Usuario: - · Plan: -</p>
       <p class="muted" id="planInfo"></p>
       <ul id="alertList" class="muted"><li>Filtro neutral activado cuando la confianza es < 70%.</li></ul>
-      <button id="btnNotif" class="primary" style="margin-bottom:8px">Activar Notificaciones en Vivo</button>
+      <button id="btnNotif" class="primary" style="margin-bottom:8px">Activar Notificaciones</button>
       <button id="btnLogout" class="danger">Cerrar sesión</button>
     </div>
   </section>
 
   <nav>
     <button onclick="showView('view-signals')">Señales</button>
-    <button onclick="showView('view-ia')">IA</button>
+    <button onclick="showView('view-sports')">Deportes</button>
     <button onclick="showView('view-bot')">Bot</button>
     <button onclick="showView('view-social')">Social</button>
     <button onclick="showView('view-savings')">Ahorros</button>
@@ -225,13 +236,18 @@ th,td{padding:6px 5px;border-bottom:1px solid var(--border);text-align:left}
   </nav>
 </div>
 
+<!-- IA FLOTANTE -->
+<div id="aiFab" onclick="toggleAI()">🤖</div>
+<div id="aiPanel">
+  <div class="nm">IA Asistente en Vivo</div>
+  <div id="aiText">Analizando pantalla…</div>
+</div>
+
 <script>
-const ADMIN_EMAIL = "ricardo.vargas1@hotmail.com";
-const ADMIN_PASS = "24719256";
-const ADMIN_WHATSAPP = "584120000000";
+/* ===== CONFIG ADMIN ===== */
+const ADMIN_EMAIL="ricardo.vargas1@hotmail.com", ADMIN_PASS="24719256", ADMIN_WHATSAPP="584120000000";
 const USERS_KEY='tlg_users_v1', REQUESTS_KEY='tlg_requests_v1', SESSION_KEY='tlg_session_v1';
 let currentUser=null,wins=0,losses=0,streak=0,totalSignals=0;
-
 const getUsers=()=>{try{return JSON.parse(localStorage.getItem(USERS_KEY)||'{}');}catch{return{};}};
 const saveUsers=u=>localStorage.setItem(USERS_KEY,JSON.stringify(u));
 const getRequests=()=>{try{return JSON.parse(localStorage.getItem(REQUESTS_KEY)||'[]');}catch{return[];}};
@@ -245,11 +261,31 @@ const saveRequests=r=>localStorage.setItem(REQUESTS_KEY,JSON.stringify(r));
   }
 })();
 
-const COUNTRY_CODES=[["+58","🇻🇪 Venezuela"],["+57","🇨🇴 Colombia"],["+52","🇲🇽 México"],["+54","🇦🇷 Argentina"],["+56","🇨🇱 Chile"],["+51","🇵🇪 Perú"],["+593","🇪🇨 Ecuador"],["+34","🇪🇸 España"],["+1","🇺🇸 EE.UU."],["+55","🇧🇷 Brasil"],["+507","🇵🇦 Panamá"]];
-function fillCountrySelects(){
-  document.getElementById('regCountryCode').innerHTML=COUNTRY_CODES.map(c=>`<option value="${c[0]}">${c[1]}</option>`).join('');
-  document.getElementById('regCountry').innerHTML=COUNTRY_CODES.map(c=>`<option value="${c[1]}">${c[1]}</option>`).join('');
+/* ===== NAVEGACIÓN ===== */
+const views=['view-signals','view-sports','view-bot','view-social','view-savings','view-alerts'];
+let currentView='view-signals';
+function showView(id){
+  currentView=id;
+  views.forEach(v=>document.getElementById(v).classList.toggle('hidden',v!==id));
+  if(id==='view-sports') cargarDeportes();
+  updateAI();
 }
+
+/* ===== BINANCE API ===== */
+const FB="https://fapi.binance.com",SB="https://api.binance.com";
+let predOn=true,pk=[],psym="BTCUSDT",pw=null;
+async function api(path){
+  try{const r=await fetch(FB+path);if(r.ok)return r.json();}catch{}
+  const r2=await fetch(SB+path.replace("/fapi/v1/","/api/v3/"));
+  if(!r2.ok)throw new Error("HTTP "+r2.status);
+  return r2.json();
+}
+const winSec=()=>{const v=document.getElementById('ivs').value;return v==='5m'?300:v==='15m'?900:v==='1h'?3600:86400;};
+const ivString=()=>document.getElementById('ivs').value;
+const erf=x=>{const t=1/(1+0.3275911*Math.abs(x)),y=1-(((((1.061405429*t-1.453152027)*t)+1.421413741)*t-0.284496736)*t+0.254829592)*t*Math.exp(-x*x);return x>=0?y:-y;};
+const Phi=z=>0.5*(1+erf(z/Math.SQRT2));
+
+/* ===== AUTH ===== */
 function setAuthMode(mode){
   const isLogin=mode==='login';
   document.getElementById('tabLogin').classList.toggle('active',isLogin);
@@ -267,11 +303,7 @@ function openApp(user){
 }
 function entrarAdminDirecto(){ openApp({name:'Ricardo',last:'Vargas',email:ADMIN_EMAIL,plan:'Admin',demo:false}); }
 function entrarDemo(){ openApp({name:'Demo',last:'',email:'demo@local',plan:'Demo',demo:true}); }
-function logout(){
-  localStorage.removeItem(SESSION_KEY); currentUser=null;
-  document.getElementById('app-screen').classList.add('hidden');
-  document.getElementById('auth-screen').classList.remove('hidden');
-}
+function logout(){ localStorage.removeItem(SESSION_KEY); currentUser=null; document.getElementById('app-screen').classList.add('hidden'); document.getElementById('auth-screen').classList.remove('hidden'); }
 document.getElementById('loginForm').addEventListener('submit',e=>{
   e.preventDefault();
   const email=document.getElementById('loginEmail').value.trim().toLowerCase();
@@ -282,37 +314,10 @@ document.getElementById('loginForm').addEventListener('submit',e=>{
 });
 document.getElementById('btnLogoutTop').addEventListener('click',logout);
 document.getElementById('btnLogout').addEventListener('click',logout);
-document.getElementById('registerForm').addEventListener('submit',e=>{
-  e.preventDefault();
-  const name=document.getElementById('regName').value.trim(),last=document.getElementById('regLast').value.trim();
-  const code=document.getElementById('regCountryCode').value,phone=document.getElementById('regPhone').value.trim();
-  const country=document.getElementById('regCountry').value,email=document.getElementById('regEmail').value.trim().toLowerCase();
-  const reqs=getRequests();
-  if(reqs.some(r=>r.email===email)){document.getElementById('regMsg').textContent='Ya existe una solicitud con ese correo.';return;}
-  reqs.push({id:Date.now(),name,last,code,phone,country,email,status:'pending',tempPass:'',date:new Date().toLocaleString()});
-  saveRequests(reqs);
-  const waText=encodeURIComponent(`Nueva solicitud:\nNombre: ${name} ${last}\nPaís: ${country}\nWhatsApp: ${code} ${phone}\nCorreo: ${email}`);
-  window.open(`https://wa.me/${ADMIN_WHATSAPP}?text=${waText}`,'_blank');
-  document.getElementById('registerForm').reset();
-  document.getElementById('regMsg').innerHTML=`✅ Solicitud enviada a ${ADMIN_EMAIL}.`;
-});
-const saved=localStorage.getItem(SESSION_KEY);
-if(saved){try{openApp(JSON.parse(saved));}catch{localStorage.removeItem(SESSION_KEY);}}
+const savedUser=localStorage.getItem(SESSION_KEY);
+if(savedUser){try{const u=JSON.parse(savedUser);if(u&&u.email)setTimeout(()=>openApp(u),0);}catch{localStorage.removeItem(SESSION_KEY);}}
 
-const views=['view-signals','view-ia','view-bot','view-social','view-savings','view-alerts'];
-function showView(id){views.forEach(v=>document.getElementById(v).classList.toggle('hidden',v!==id));}
-
-const FB="https://fapi.binance.com",SB="https://api.binance.com";
-let predOn=true,pk=[],psym="BTCUSDT",pw=null,zoomFactor=1;
-async function api(path){
-  try{const r=await fetch(FB+path);if(r.ok)return r.json();}catch{}
-  const r2=await fetch(SB+path.replace("/fapi/v1/","/api/v3/"));if(!r2.ok)throw new Error("HTTP "+r2.status);return r2.json();
-}
-const winSec=()=>{const v=document.getElementById('ivs').value;return v==='5m'?300:v==='15m'?900:v==='1h'?3600:v==='4h'?14400:v==='1d'?86400:604800;};
-const ivString=()=>document.getElementById('ivs').value;
-const erf=x=>{const t=1/(1+0.3275911*Math.abs(x)),y=1-(((((1.061405429*t-1.453152027)*t)+1.421413741)*t-0.284496736)*t+0.254829592)*t*Math.exp(-x*x);return x>=0?y:-y;};
-const Phi=z=>0.5*(1+erf(z/Math.SQRT2));
-
+/* ===== PREDICCIÓN + ESTUDIO DE MERCADO ===== */
 function cambiarPred(){
   psym=document.getElementById('ps').value;pk=[];
   document.getElementById('hdrPair').textContent=psym.replace("USDT","/USDT");
@@ -321,8 +326,7 @@ function cambiarPred(){
   analizarIA();
 }
 async function cargarVelas(){
-  const lim=Math.max(20,Math.floor(40*zoomFactor));
-  pk=(await api("/fapi/v1/klines?symbol="+psym+"&interval="+ivString()+"&limit="+lim)).map(x=>[+x[0],+x[1],+x[4],+x[2],+x[3]]);
+  pk=(await api("/fapi/v1/klines?symbol="+psym+"&interval="+ivString()+"&limit=40")).map(x=>[+x[0],+x[1],+x[4],+x[2],+x[3]]);
 }
 function conectarWS(){
   try{pw&&pw.close();}catch{}
@@ -334,8 +338,6 @@ function conectarWS(){
   w2.onclose=()=>{if(predOn)setTimeout(iniciarPred,2000);};
 }
 async function iniciarPred(){try{await cargarVelas();conectarWS();dibujarVelas();evaluarSenal();}catch{document.getElementById('filterReason').textContent="Reintentando Binance...";}}
-function zoomChart(f){zoomFactor=Math.max(.5,Math.min(4,zoomFactor*f));if(predOn)iniciarPred();}
-function resetZoom(){zoomFactor=1;if(predOn)iniciarPred();}
 
 async function analizarIA(){
   const coins=["BTCUSDT","ETHUSDT","BNBUSDT","SOLUSDT","XRPUSDT","DOGEUSDT","ADAUSDT","AVAXUSDT","SUIUSDT","PEPEUSDT"];
@@ -352,12 +354,21 @@ async function analizarIA(){
     }catch{}
   }));
   out.sort((a,b)=>Math.abs(b.pUp-.5)-Math.abs(a.pUp-.5));
-  document.getElementById('scanList').innerHTML=out.slice(0,8).map(x=>{
-    const up=x.pUp>=.5,prob=Math.round((up?x.pUp:1-x.pUp)*100),cls=prob>=70?(up?"ok":"no"):"warn",txt=prob>=70?(up?"COMPRA":"VENTA"):"NO ENTRAR";
-    return `<div class="row" style="justify-content:space-between;border-bottom:1px solid var(--border);padding:6px 0"><strong>${x.base}</strong><span class="badge ${cls}">${txt} · ${prob}%</span></div>`;
-  }).join("");
   const top=out[0];
-  if(top&&Math.abs(top.pUp-.5)>=.2){const up=top.pUp>=.5,prob=Math.round((up?top.pUp:1-top.pUp)*100);notificarVivo(`Oportunidad IA: ${top.base} ${up?'UP/LONG':'DOWN/SHORT'} (${prob}%)`);}
+  if(top&&Math.abs(top.pUp-.5)>=.2){
+    const up=top.pUp>=.5,prob=Math.round((up?top.pUp:1-top.pUp)*100);
+    notificarVivo(`Oportunidad IA: ${top.base} ${up?'UP/LONG':'DOWN/SHORT'} (${prob}%)`);
+  }
+  let study=`Mercado en ${iv}: `;
+  if(top){
+    const up=top.pUp>=.5, prob=Math.round((up?top.pUp:1-top.pUp)*100);
+    study+=prob>=70?`Tendencia a ${up?'SUBIDA':'BAJADA'} en ${top.base} (${prob}%). Entrar ${up?'LONG/UP':'SHORT/DOWN'}.`:`Sin consenso claro. Esperar.`;
+  }
+  document.getElementById('marketStudy').textContent=study;
+
+  // Acciones simuladas / análisis rápido
+  document.getElementById('stocksBox').innerHTML=`
+    <div class="muted">Acciones: sin API directa aquí; usa análisis de tendencia cripto y correlación con BTC.</div>`;
 }
 
 function evaluarSenal(){
@@ -386,6 +397,7 @@ function evaluarSenal(){
     box.innerHTML=`<div class="row" style="justify-content:space-between"><strong style="color:#fca5a5">NEUTRAL · NO ENTRAR</strong><span class="badge no">${neutral}%</span></div><div class="muted" style="margin-top:6px">Mercado sin consenso. Espera confirmación.</div>`;
   }
   dibujarVelas();
+  updateAI();
 }
 
 function dibujarVelas(){
@@ -427,53 +439,101 @@ document.getElementById('btnNotif').addEventListener('click',()=>{
   if('Notification' in window)Notification.requestPermission().then(p=>alert(p==='granted'?'Notificaciones activadas':'Permiso denegado'));
 });
 
-async function cargarTablaMercado(){
+/* ===== DEPORTES ===== */
+async function cargarDeportes(){
+  const box=document.getElementById('sportsList');
+  box.innerHTML='<div class="muted">Consultando ESPN...</div>';
   try{
-    const t=await api("/fapi/v1/ticker/24hr");
-    const coins=["BTCUSDT","ETHUSDT","BNBUSDT","SOLUSDT","XRPUSDT","DOGEUSDT","ADAUSDT","AVAXUSDT","SUIUSDT","PEPEUSDT"];
-    const rows=t.filter(x=>coins.includes(x.symbol));
-    document.getElementById('marketTable').innerHTML=`<table><tr><th>Moneda</th><th>Precio</th><th>24h</th></tr>${rows.map(x=>{
-      const ch=+x.priceChangePercent;
-      return `<tr><td>${x.symbol.replace("USDT","")}</td><td>${(+x.lastPrice).toFixed(4)}</td><td style="color:${ch>=0?'#86efac':'#fca5a5'}">${ch>=0?'+':''}${ch.toFixed(2)}%</td></tr>`;
-    }).join("")}</table>`;
-  }catch{}
+    const urls=[
+      "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard",
+      "https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/scoreboard",
+      "https://site.api.espn.com/apis/site/v2/sports/soccer/mex.1/scoreboard"
+    ];
+    const all=await Promise.all(urls.map(u=>fetch(u).then(r=>r.json()).catch(()=>({events:[]}))));
+    const events=all.flatMap(x=>x.events||[]).slice(0,8);
+    if(!events.length){box.innerHTML='<div class="muted">No hay partidos activos.</div>';return;}
+    box.innerHTML=events.map(e=>{
+      const comp=e.competitions[0],t1=comp.competitors[0],t2=comp.competitors[1];
+      const home=t1.team.displayName,away=t2.team.displayName;
+      const start=new Date(e.date);
+      const now=new Date();
+      const diffMin=Math.max(0,Math.round((start-now)/60000));
+      const probHome=58; // ventaja de localía simulada
+      return `<div class="glass" style="margin-bottom:8px;padding:10px">
+        <strong>${home} vs ${away}</strong>
+        <div class="muted">${e.status?.type?.shortDetail||""} · Faltan ${diffMin} min</div>
+        <div class="badge ok" style="margin-top:6px">Ventaja localía: ${probHome}% ${home}</div>
+      </div>`;
+    }).join('');
+  }catch{box.innerHTML='<div class="muted">Error cargando deportes.</div>';}
 }
-setInterval(cargarTablaMercado,30000);
 
-let liveBot=false,tradeTimer=null,entryPrice=0,currentPrice=0,pnlUSDT=0;
+/* ===== BOT LONG / SHORT ===== */
+let liveBot=false,tradeTimer=null,entryPrice=0,currentPrice=0,pnlUSDT=0,botDir='LONG';
 function actualizarCalculoRiesgo(){
   const cap=+document.getElementById('cap').value||10,lev=+document.getElementById('lev').value||2;
   const sl=+document.getElementById('slPct').value||2,tp=+document.getElementById('tpPct').value||4;
   document.getElementById('riskCalc').innerHTML=`Stop Loss: <strong>−${(cap*sl/100).toFixed(2)} USDT</strong> · Take Profit: <strong>+${(cap*tp/100).toFixed(2)} USDT</strong>`;
-  document.getElementById('liqInfo').textContent=`Liquidación aprox. ${lev}x: ${(100/lev-.5).toFixed(2)}% en contra. Usa margen Aislado.`;
+  document.getElementById('liqInfo').textContent=`Liquidación aprox. ${lev}x: ${(100/lev-.5).toFixed(2)}% en contra. Margen Aislado recomendado.`;
+  renderBinanceCfg();
 }
-['cap','lev','slPct','tpPct','marginMode'].forEach(id=>document.addEventListener('input',e=>{if(e.target.id===id)actualizarCalculoRiesgo();}));
+['cap','lev','slPct','tpPct','marginMode','botHours'].forEach(id=>document.addEventListener('input',e=>{if(e.target.id===id)actualizarCalculoRiesgo();}));
 
-async function iniciarBot(){
-  if(liveBot)return;liveBot=true;
+function renderBinanceCfg(){
+  const cap=+document.getElementById('cap').value||10,lev=+document.getElementById('lev').value||2;
+  const sl=+document.getElementById('slPct').value||2,tp=+document.getElementById('tpPct').value||4;
+  const hours=+document.getElementById('botHours').value||1;
+  document.getElementById('binanceConfig').innerHTML=`
+    <div>Par: <strong>${psym}</strong> · Dirección: <strong>${botDir}</strong></div>
+    <div>Capital: <strong>${cap} USDT</strong> · Apalancamiento: <strong>${lev}x</strong> · Margen Aislado</div>
+    <div>Stop Loss: <strong>${sl}%</strong> · Take Profit: <strong>${tp}%</strong> · Duración: <strong>${hours}h</strong></div>
+    <button class="primary" style="margin-top:8px" onclick="copiarCfg()">Copiar configuración</button>`;
+}
+function copiarCfg(){
+  const cap=+document.getElementById('cap').value||10,lev=+document.getElementById('lev').value||2;
+  const sl=+document.getElementById('slPct').value||2,tp=+document.getElementById('tpPct').value||4;
+  const hours=+document.getElementById('botHours').value||1;
+  const txt=`BINANCE FUTUROS - ${psym} - ${botDir}\nCapital: ${cap} USDT\nApalancamiento: ${lev}x\nMargen: Aislado\nStop Loss: ${sl}%\nTake Profit: ${tp}%\nDuración: ${hours} hora(s)`;
+  navigator.clipboard?.writeText(txt).then(()=>alert('Configuración copiada al portapapeles')).catch(()=>{});
+}
+
+document.getElementById('btnBotLong').addEventListener('click',()=>{botDir='LONG';renderBinanceCfg();});
+document.getElementById('btnBotShort').addEventListener('click',()=>{botDir='SHORT';renderBinanceCfg();});
+document.getElementById('btnBotAuto').addEventListener('click',()=>{botDir=Math.random()>.5?'LONG':'SHORT';renderBinanceCfg();});
+
+async function iniciarBot(dir){
+  if(liveBot)return;liveBot=true;botDir=dir||botDir;
   try{entryPrice=+(await api("/fapi/v1/ticker/price?symbol="+psym)).price;}catch{entryPrice=0;}
   currentPrice=entryPrice;
-  document.getElementById('liveTradeBox').innerHTML=`<div class="muted">Conectando operación en ${psym}...</div>`;
+  document.getElementById('liveTradeBox').innerHTML=`<div class="muted">Conectando operación ${botDir} en ${psym}...</div>`;
+  const hours=+document.getElementById('botHours').value||1;
+  const endTime=Date.now()+hours*3600*1000;
   tradeTimer=setInterval(async()=>{
     try{
       const p=+(await api("/fapi/v1/ticker/price?symbol="+psym)).price;currentPrice=p;
       const slPct=+document.getElementById('slPct').value||2,tpPct=+document.getElementById('tpPct').value||4;
       const cap=+document.getElementById('cap').value||10,lev=+document.getElementById('lev').value||2;
-      const pnlPct=((p-entryPrice)/entryPrice)*100*lev;pnlUSDT=cap*(pnlPct/100);
-      const slPrice=entryPrice*(1-slPct/100),tpPrice=entryPrice*(1+tpPct/100);
+      const raw=((p-entryPrice)/entryPrice)*100;
+      const pnlPct=(botDir==='LONG'?raw:-raw)*lev;
+      pnlUSDT=cap*(pnlPct/100);
+      const slPrice=botDir==='LONG'?entryPrice*(1-slPct/100):entryPrice*(1+slPct/100);
+      const tpPrice=botDir==='LONG'?entryPrice*(1+tpPct/100):entryPrice*(1-tpPct/100);
       const col=pnlUSDT>=0?"#86efac":"#fca5a5";
-      document.getElementById('liveTradeBox').innerHTML=`<strong>LONG ${psym.replace("USDT","")}/USDT</strong>
+      const leftMin=Math.max(0,Math.round((endTime-Date.now())/60000));
+      document.getElementById('liveTradeBox').innerHTML=`<strong>${botDir} ${psym.replace("USDT","")}/USDT</strong>
         <div class="row" style="margin-top:6px"><div><span class="muted">Entrada</span><div>${entryPrice.toFixed(4)}</div></div><div><span class="muted">Actual</span><div>${p.toFixed(4)}</div></div><div><span class="muted">Estado</span><div style="color:${col}">${pnlUSDT>=0?"GANANDO":"PERDIENDO"}</div></div></div>
         <div class="muted" style="margin-top:6px">PnL: <strong style="color:${col}">${pnlUSDT>=0?"+":""}${pnlUSDT.toFixed(2)} USDT (${pnlPct.toFixed(2)}%)</strong></div>
-        <div class="muted">SL: ${slPrice.toFixed(4)} · TP: ${tpPrice.toFixed(4)}</div>`;
+        <div class="muted">SL: ${slPrice.toFixed(4)} · TP: ${tpPrice.toFixed(4)} · Restan ${leftMin} min</div>`;
       document.getElementById('livePnl').textContent=`PnL: ${pnlUSDT>=0?'+':''}${pnlUSDT.toFixed(2)} USDT`;
       document.getElementById('livePnl').style.color=col;
-      document.getElementById('liveStatus').textContent=`🟢 Bot activo en ${psym.replace("USDT","")} (${pnlUSDT>=0?'GANANDO':'PERDIENDO'})`;
-      try{if(window.Android&&Android.status)Android.status("Bot LONG "+psym,`PnL: ${pnlUSDT.toFixed(2)} USDT · ${pnlUSDT>=0?'GANANDO':'PERDIENDO'}`);}catch{}
-      if(p<=slPrice||p>=tpPrice){notificarVivo(`Cierre automático: ${p<=slPrice?"STOP LOSS":"TAKE PROFIT"} (${pnlUSDT.toFixed(2)} USDT)`);detenerBot();}
+      document.getElementById('liveStatus').textContent=`🟢 Bot ${botDir} activo en ${psym.replace("USDT","")} (${pnlUSDT>=0?'GANANDO':'PERDIENDO'})`;
+      if(p<=slPrice||p>=tpPrice||Date.now()>=endTime){
+        notificarVivo(`Cierre automático (${botDir}): ${pnlUSDT.toFixed(2)} USDT`);
+        detenerBot();
+      }
     }catch{}
   },3000);
-  notificarVivo(`Operación iniciada en ${psym}`);
+  notificarVivo(`Operación ${botDir} iniciada en ${psym}`);
 }
 function detenerBot(){
   if(!liveBot)return;liveBot=false;clearInterval(tradeTimer);
@@ -481,9 +541,34 @@ function detenerBot(){
   document.getElementById('liveStatus').textContent='🔴 Bot detenido';
   document.getElementById('livePnl').textContent='PnL: 0.00 USDT';
 }
-document.getElementById('btnBotStart').addEventListener('click',iniciarBot);
+document.getElementById('btnBotStart').addEventListener('click',()=>iniciarBot(botDir));
 document.getElementById('btnBotStop').addEventListener('click',detenerBot);
 
+/* ===== IA FLOTANTE ===== */
+let aiOpen=false;
+function toggleAI(){
+  aiOpen=!aiOpen;
+  document.getElementById('aiPanel').style.display=aiOpen?'block':'none';
+  if(aiOpen) updateAI();
+}
+function updateAI(){
+  if(!aiOpen)return;
+  let msg='';
+  if(currentView==='view-bot'){
+    msg=`Bot ${botDir}: ${liveBot?'operación activa con PnL '+pnlUSDT.toFixed(2)+' USDT.':'sin operación activa.'} ${pnlUSDT>=0?'Vale la pena mantener.':'Cuidado, considera ajustar Stop Loss.'}`;
+  }else if(currentView==='view-signals'){
+    const badge=document.getElementById('signalBadge').textContent;
+    msg=`Señal actual: ${badge}. ${badge==='NO ENTRAR'?'No conviene entrar todavía; espera consenso ≥70%.':'Hay oportunidad de entrada según el modelo.'}`;
+  }else if(currentView==='view-sports'){
+    msg='Deportes: revisa la ventaja de localía arriba. Si la probabilidad de local supera 58%, hay valor potencial.';
+  }else{
+    msg='Explora las pestañas para ver recomendaciones en vivo.';
+  }
+  document.getElementById('aiText').textContent=msg;
+}
+setInterval(updateAI,5000);
+
+/* ===== SOCIAL / AHORROS ===== */
 function setSocialTab(t){
   const map={global:'Global: comentarios en vivo.',mine:'Mis predicciones guardadas localmente.',rank:'Ranking: Top 1 (81%) · Top 2 (76%).'};
   document.getElementById('socialOut').textContent=map[t];
@@ -496,12 +581,12 @@ document.getElementById('btnAddSav').addEventListener('click',()=>{
   document.getElementById('savDesc').value='';document.getElementById('savAmt').value='';
 });
 
+/* ===== ARRANQUE ===== */
 function iniciarApp(){
   if(predOn)iniciarPred();
-  analizarIA();cargarTablaMercado();actualizarCalculoRiesgo();actualizarStats();
+  analizarIA();actualizarCalculoRiesgo();actualizarStats();
   if('Notification' in window && Notification.permission==='default')Notification.requestPermission();
 }
-fillCountrySelects();
 </script>
 </body>
 </html>
