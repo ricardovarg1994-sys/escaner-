@@ -107,11 +107,11 @@ function approve(idx){
   const users=getUsers();users[r.email]={name:r.name,last:r.last,email:r.email,pass,plan:'Gratis',status:'active',demo:false,phone:r.code+' '+r.phone,country:r.country};saveUsers(users);
   const msg=`Hola ${r.name}, tu cuenta de Trading Liquid Glass fue aprobada.\nCorreo: ${r.email}\nClave temporal: ${pass}`;
   navigator.clipboard?.writeText(msg).catch(()=>{});
-  alert('Cuenta aprobada. Clave temporal: '+pass+'\n(El mensaje fue copiado)');
+  alert('Cuenta aprobada. Clave temporal: '+pass);
   loadRequests();
 }
 function contactWA(idx){const r=getRequests()[idx];if(!r)return;const phone=(r.code+r.phone).replace(/\D/g,'');const msg=encodeURIComponent(`Hola ${r.name}, tu cuenta fue aprobada. Tu clave temporal es: ${r.tempPass||'(genera primero)'}`);window.open('https://wa.me/'+phone+'?text='+msg,'_blank');}
-function contactMail(idx){const r=getRequests()[idx];if(!r)return;const subject=encodeURIComponent('Tu cuenta de Trading Liquid Glass');const body=encodeURIComponent(`Hola ${r.name} ${r.last},\n\nTu cuenta fue aprobada.\nCorreo: ${r.email}\nClave temporal: ${r.tempPass||'(genera primero)'}\n\nIngresa a la app.`);window.location.href=`mailto:${r.email}?subject=${subject}&body=${body}`;}
+function contactMail(idx){const r=getRequests()[idx];if(!r)return;const subject=encodeURIComponent('Tu cuenta de Trading Liquid Glass');const body=encodeURIComponent(`Hola ${r.name} ${r.last},\n\nTu cuenta fue aprobada.\nCorreo: ${r.email}\nClave temporal: ${r.tempPass||'(genera primero)'}`);window.location.href=`mailto:${r.email}?subject=${subject}&body=${body}`;}
 function removeReq(idx){const reqs=getRequests();reqs.splice(idx,1);saveRequests(reqs);loadRequests();}
 function renderUsers(){
   const users=getUsers();
