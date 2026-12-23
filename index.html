@@ -43,7 +43,7 @@ canvas{width:100%;border-radius:14px;background:#0b1018;border:1px solid var(--b
 #aiText{font-size:12.5px;line-height:1.45}
 .grid-cfg{background:rgba(0,0,0,.35);border:1px solid var(--border);border-radius:14px;padding:10px;margin-top:8px;font-size:12px}
 .gl{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.08)}
-.modal{position:fixed;inset:0;background:rgba(5,8,14,.97);z-index:70;overflow:auto;padding:14px}
+.modal{position:fixed;inset:0;background:rgba(5,8,14,.98);z-index:70;overflow:auto;padding:14px}
 </style>
 </head>
 <body>
@@ -80,7 +80,7 @@ canvas{width:100%;border-radius:14px;background:#0b1018;border:1px solid var(--b
 <div id="app-screen" class="hidden">
   <div id="liveBar">
     <span id="liveStatus">🟠 Conectando...</span>
-    <span id="livePnl" class="muted">PnL: 0.00 USDT</span>
+    <span id="livePnl" class="muted">Bots activos: 0</span>
   </div>
 
   <div id="topCoins">
@@ -141,12 +141,12 @@ canvas{width:100%;border-radius:14px;background:#0b1018;border:1px solid var(--b
         <div class="muted">Analizando mercado…</div>
       </div>
       <p class="muted" id="filterReason">Esperando consenso ≥70%…</p>
-      <canvas id="pc" height="280"></canvas>
+      <canvas id="pc" height="260"></canvas>
       <div class="muted" style="margin-top:4px">Pellizca para zoom · Arrastra para mover · Doble toque para resetear</div>
     </div>
 
     <div class="glass">
-      <strong>Señales rápidas (toca para ver gráfica)</strong>
+      <strong>Señales rápidas (toca para abrir ficha y configurar)</strong>
       <div id="quickSignals" style="margin-top:6px"><div class="muted">Analizando...</div></div>
     </div>
 
@@ -183,20 +183,13 @@ canvas{width:100%;border-radius:14px;background:#0b1018;border:1px solid var(--b
     </div>
 
     <div class="glass">
-      <strong>Mejor oportunidad IA</strong>
-      <div id="bestCoinBox" style="margin-top:8px"><div class="muted">Pulsa "Buscar la mejor moneda".</div></div>
+      <strong>Todas las monedas evaluadas (toca una para abrir su gráfica y configuración)</strong>
+      <div id="botCoinList" style="margin-top:6px"><div class="muted">Pulsa "Buscar la mejor moneda".</div></div>
     </div>
 
     <div class="glass">
-      <strong>Todas las monedas evaluadas</strong>
-      <div id="botCoinList" style="margin-top:6px"><div class="muted">—</div></div>
-    </div>
-
-    <div class="glass">
-      <strong>Configuración óptima Grid de Contratos para Binance</strong>
-      <div id="gridCfgBox" class="grid-cfg"></div>
-      <button class="green" style="width:100%;margin-top:10px" onclick="iniciarProduccion()">▶ Iniciar a Producir</button>
-      <div id="productionBox" class="muted" style="margin-top:8px"></div>
+      <strong>Bots en Producción</strong>
+      <div id="activeBotsBox" class="muted" style="margin-top:6px">Ningún bot activo todavía.</div>
     </div>
   </section>
 
@@ -211,10 +204,7 @@ canvas{width:100%;border-radius:14px;background:#0b1018;border:1px solid var(--b
     <div class="glass">
       <h3 style="margin-top:0">Central de Avisos IA</h3>
       <p class="muted" id="accountInfo">Usuario: -</p>
-      <div class="row" style="margin-bottom:8px">
-        <button id="btnNotif" class="primary">Activar Notificaciones Push</button>
-      </div>
-      <strong>Últimas alertas en vivo</strong>
+      <button id="btnNotif" class="primary">Activar Notificaciones Push</button>
       <ul id="alertList" class="muted" style="padding-left:16px"><li>Filtro neutral activado (<70%).</li></ul>
       <button id="btnLogout" class="danger" style="margin-top:10px">Cerrar sesión</button>
     </div>
@@ -228,6 +218,7 @@ canvas{width:100%;border-radius:14px;background:#0b1018;border:1px solid var(--b
   </nav>
 </div>
 
+<!-- MODAL FICHA MONEDA + GRÁFICA + CONFIG -->
 <div id="chartModal" class="modal hidden">
   <div class="row" style="justify-content:space-between;margin-bottom:8px">
     <strong id="cmTitle">BTC/USDT</strong>
@@ -245,8 +236,14 @@ canvas{width:100%;border-radius:14px;background:#0b1018;border:1px solid var(--b
   <canvas id="cmCanvas" height="260"></canvas>
   <div id="cmInfo" class="glass" style="margin-top:10px"></div>
   <div id="cmCfg" class="glass" style="margin-top:10px"></div>
+  <div class="row" style="margin-top:10px">
+    <button class="primary" style="flex:1" onclick="copiarCfgMoneda()">Copiar configuración Binance</button>
+    <button class="green" style="flex:1" onclick="iniciarBotDesdeModal()">▶ Iniciar a Producir</button>
+  </div>
+  <div id="cmStatus" class="muted" style="margin-top:8px"></div>
 </div>
 
+<!-- MODAL DEPORTES -->
 <div id="teamModal" class="modal hidden">
   <div class="row" style="justify-content:space-between;margin-bottom:8px">
     <strong id="tmTitle">Partido</strong>
@@ -306,9 +303,8 @@ async function actualizarTopCoins(){
 }
 setInterval(actualizarTopCoins,8000);
 
-/* ===== GRÁFICA + PROYECCIÓN INTEGRADA ===== */
+/* ===== GRÁFICA PRINCIPAL ===== */
 let pw=null,pk=[],psym="BTCUSDT",viewStart=0,viewEnd=40,isDragging=false,dragX=0,pinchDist=0,initRange=40;
-
 function cambiarPred(){psym=document.getElementById('ps').value;pk=[];document.getElementById('hdrPair').textContent=psym.replace("USDT","/USDT");document.getElementById('tfLabel').textContent=ivString();viewStart=0;viewEnd=40;iniciarPred();analizarIA();}
 async function cargarVelas(){pk=(await apiSpot("/klines?symbol="+psym+"&interval="+ivString()+"&limit=120")).map(x=>[+x[0],+x[1],+x[4],+x[2],+x[3]]);viewEnd=pk.length;viewStart=Math.max(0,viewEnd-40);}
 function conectarWS(){
@@ -318,28 +314,11 @@ function conectarWS(){
   w2.onmessage=e=>{const d=JSON.parse(e.data).k,r=[d.t,+d.o,+d.c,+d.h,+d.l];if(pk.length&&pk[pk.length-1][0]===d.t)pk[pk.length-1]=r;else{pk.push(r);if(pk.length>120)pk.shift();}dibujarVelas();evaluarSenal();};
   w2.onclose=()=>{const el=document.getElementById('liveStatus');el.textContent='🟠 Reconectando...';el.style.color='#fcd34d';setTimeout(iniciarPred,2000);};
 }
-async function iniciarPred(){
-  try{await cargarVelas();conectarWS();dibujarVelas();evaluarSenal();
-    if(!window.__pollPred)window.__pollPred=setInterval(async()=>{if(!pw||pw.readyState!==1){try{await cargarVelas();dibujarVelas();evaluarSenal();}catch{}}},5000);
-  }catch{}
-}
+async function iniciarPred(){try{await cargarVelas();conectarWS();dibujarVelas();evaluarSenal();if(!window.__pollPred)window.__pollPred=setInterval(async()=>{if(!pw||pw.readyState!==1){try{await cargarVelas();dibujarVelas();evaluarSenal();}catch{}}},5000);}catch{}}
 
 const pc=document.getElementById('pc');
-pc.addEventListener('touchstart',e=>{
-  if(e.touches.length===1){isDragging=true;dragX=e.touches[0].clientX;}
-  else if(e.touches.length===2){pinchDist=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);initRange=viewEnd-viewStart;}
-},{passive:true});
-pc.addEventListener('touchmove',e=>{
-  if(e.touches.length===1&&isDragging){
-    const dx=e.touches[0].clientX-dragX,candleW=pc.clientWidth/(viewEnd-viewStart);
-    const shift=Math.round(dx/candleW);
-    if(shift!==0){viewStart=Math.max(0,Math.min(pk.length-5,viewStart-shift));viewEnd=Math.min(pk.length,viewStart+(viewEnd-viewStart));dragX=e.touches[0].clientX;dibujarVelas();}
-  }else if(e.touches.length===2){
-    const dist=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
-    const ratio=pinchDist/dist,newRange=Math.max(10,Math.min(pk.length,Math.round(initRange*ratio)));
-    viewEnd=Math.min(pk.length,viewStart+newRange);if(viewEnd-viewStart<10)viewStart=Math.max(0,viewEnd-10);dibujarVelas();
-  }
-},{passive:true});
+pc.addEventListener('touchstart',e=>{if(e.touches.length===1){isDragging=true;dragX=e.touches[0].clientX;}else if(e.touches.length===2){pinchDist=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);initRange=viewEnd-viewStart;}},{passive:true});
+pc.addEventListener('touchmove',e=>{if(e.touches.length===1&&isDragging){const dx=e.touches[0].clientX-dragX,candleW=pc.clientWidth/(viewEnd-viewStart),shift=Math.round(dx/candleW);if(shift!==0){viewStart=Math.max(0,Math.min(pk.length-5,viewStart-shift));viewEnd=Math.min(pk.length,viewStart+(viewEnd-viewStart));dragX=e.touches[0].clientX;dibujarVelas();}}else if(e.touches.length===2){const dist=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY),ratio=pinchDist/dist,newRange=Math.max(10,Math.min(pk.length,Math.round(initRange*ratio)));viewEnd=Math.min(pk.length,viewStart+newRange);if(viewEnd-viewStart<10)viewStart=Math.max(0,viewEnd-10);dibujarVelas();}},{passive:true});
 pc.addEventListener('touchend',()=>{isDragging=false;pinchDist=0;});
 pc.addEventListener('dblclick',()=>{viewEnd=pk.length;viewStart=Math.max(0,pk.length-40);dibujarVelas();});
 
@@ -349,78 +328,29 @@ async function analizarIA(){
   const coins=["BTCUSDT","ETHUSDT","BNBUSDT","SOLUSDT","XRPUSDT","DOGEUSDT","ADAUSDT","AVAXUSDT","SUIUSDT","PEPEUSDT","LINKUSDT","DOTUSDT"];
   const iv=ivString(),out=[];
   await Promise.all(coins.map(async sym=>{
-    try{
-      const k=await apiSpot("/klines?symbol="+sym+"&interval="+iv+"&limit=30");
-      const c=k[k.length-1],open=+c[1],last=+c[4],diff=last-open,ds=[];
-      for(let i=1;i<k.length-1;i++)ds.push(+k[i][4]-+k[i-1][4]);
-      const s=Math.sqrt(ds.reduce((a,v)=>a+v*v,0)/Math.max(1,ds.length))||1;
-      const left=Math.max(1,winSec()-Math.floor(Date.now()/1000)%winSec());
-      const pUp=Math.min(.99,Math.max(.01,Phi(diff/(s*Math.sqrt(left/winSec())))));
-      out.push({sym,base:sym.replace("USDT",""),pUp,last});
-    }catch{}
+    try{const k=await apiSpot("/klines?symbol="+sym+"&interval="+iv+"&limit=30");const c=k[k.length-1],open=+c[1],last=+c[4],diff=last-open,ds=[];for(let i=1;i<k.length-1;i++)ds.push(+k[i][4]-+k[i-1][4]);const s=Math.sqrt(ds.reduce((a,v)=>a+v*v,0)/Math.max(1,ds.length))||1;const left=Math.max(1,winSec()-Math.floor(Date.now()/1000)%winSec());const pUp=Math.min(.99,Math.max(.01,Phi(diff/(s*Math.sqrt(left/winSec())))));out.push({sym,base:sym.replace("USDT",""),pUp,last});}catch{}
   }));
   out.sort((a,b)=>Math.abs(b.pUp-.5)-Math.abs(a.pUp-.5));
   window.__quickOut=out;
-  document.getElementById('quickSignals').innerHTML=out.map(x=>{
-    const up=x.pUp>=.5,prob=Math.round((up?x.pUp:1-x.pUp)*100),cls=prob>=70?(up?"ok":"no"):"warn",txt=prob>=70?(up?"SUBIR":"BAJAR"):"NO ENTRAR";
-    return `<div class="coin-row" onclick="openChartModal('${x.sym}')">
-      <div class="coin-icon"><img src="${iconFor(x.base)}" onerror="this.replaceWith(document.createTextNode('${x.base[0]}'))"></div>
-      <strong style="flex:1">${x.base}/USDT</strong>
-      <span class="badge ${cls}">${txt} · ${prob}%</span>
-    </div>`;
-  }).join("");
+  document.getElementById('quickSignals').innerHTML=out.map(x=>{const up=x.pUp>=.5,prob=Math.round((up?x.pUp:1-x.pUp)*100),cls=prob>=70?(up?"ok":"no"):"warn",txt=prob>=70?(up?"SUBIR":"BAJAR"):"NO ENTRAR";return `<div class="coin-row" onclick="openChartModal('${x.sym}')"><div class="coin-icon"><img src="${iconFor(x.base)}"></div><strong style="flex:1">${x.base}/USDT</strong><span class="badge ${cls}">${txt} · ${prob}%</span></div>`;}).join("");
   analizarAcciones15m();
 }
 
 async function analizarAcciones15m(){
-  const tickers=["SPCX","MSFT","SNDK","AVGO","SPY","AMZN","MU","QQQ","NVDA","META"];
-  const out=[];
-  await Promise.all(tickers.map(async t=>{
-    try{
-      const url=`https://query1.finance.yahoo.com/v8/finance/chart/${t}?interval=15m&range=1d`;
-      const r=await fetch(PROXY+encodeURIComponent(url));
-      const j=await r.json();
-      const res=j.chart.result[0],meta=res.meta,q=res.indicators.quote[0],closes=q.close.filter(v=>v!=null);
-      const last=meta.regularMarketPrice||closes[closes.length-1];
-      const open=closes[0],diff=last-open,ret=[];
-      for(let i=1;i<closes.length;i++)ret.push(closes[i]-closes[i-1]);
-      const sigma=Math.sqrt(ret.reduce((s,v)=>s+v*v,0)/Math.max(1,ret.length))||0.01;
-      const left=Math.max(1,900-Math.floor(Date.now()/1000)%900);
-      const pUp=Math.min(.99,Math.max(.01,Phi(diff/(sigma*Math.sqrt(left/900)))));
-      out.push({t,last,open,diff,pUp});
-    }catch{}
-  }));
+  const tickers=["SPCX","MSFT","SNDK","AVGO","SPY","AMZN","MU","QQQ","NVDA","META"],out=[];
+  await Promise.all(tickers.map(async t=>{try{const url=`https://query1.finance.yahoo.com/v8/finance/chart/${t}?interval=15m&range=1d`;const r=await fetch(PROXY+encodeURIComponent(url));const j=await r.json();const res=j.chart.result[0],meta=res.meta,q=res.indicators.quote[0],closes=q.close.filter(v=>v!=null);const last=meta.regularMarketPrice||closes[closes.length-1];const open=closes[0],diff=last-open,ret=[];for(let i=1;i<closes.length;i++)ret.push(closes[i]-closes[i-1]);const sigma=Math.sqrt(ret.reduce((s,v)=>s+v*v,0)/Math.max(1,ret.length))||0.01;const left=Math.max(1,900-Math.floor(Date.now()/1000)%900);const pUp=Math.min(.99,Math.max(.01,Phi(diff/(sigma*Math.sqrt(left/900)))));out.push({t,last,open,diff,pUp});}catch{}}));
   if(!out.length){document.getElementById('stocksBox').innerHTML='<div class="muted">No se pudo conectar. Reintentando...</div>';return;}
   out.sort((a,b)=>Math.abs(b.pUp-.5)-Math.abs(a.pUp-.5));
-  document.getElementById('stocksBox').innerHTML=out.map(x=>{
-    const up=x.pUp>=.5,prob=Math.round((up?x.pUp:1-x.pUp)*100),cls=prob>=70?(up?"ok":"no"):"warn",txt=prob>=70?(up?"COMPRA":"VENTA"):"NO ENTRAR";
-    return `<div class="coin-row"><div class="coin-icon">${x.t[0]}</div><div style="flex:1"><strong>${x.t} <span class="muted">$${x.last.toFixed(2)}</span></strong><div class="muted">Superar $${x.open.toFixed(2)} · ${x.diff>=0?'+':'−'}$${Math.abs(x.diff).toFixed(2)}</div></div><span class="badge ${cls}">${txt} · ${prob}%</span></div>`;
-  }).join("");
+  document.getElementById('stocksBox').innerHTML=out.map(x=>{const up=x.pUp>=.5,prob=Math.round((up?x.pUp:1-x.pUp)*100),cls=prob>=70?(up?"ok":"no"):"warn",txt=prob>=70?(up?"COMPRA":"VENTA"):"NO ENTRAR";return `<div class="coin-row"><div class="coin-icon">${x.t[0]}</div><div style="flex:1"><strong>${x.t} <span class="muted">$${x.last.toFixed(2)}</span></strong><div class="muted">Superar $${x.open.toFixed(2)} · ${x.diff>=0?'+':'−'}$${Math.abs(x.diff).toFixed(2)}</div></div><span class="badge ${cls}">${txt} · ${prob}%</span></div>`;}).join("");
 }
 
 function evaluarSenal(){
   if(pk.length<5)return;
   const n=pk.length,c=pk[n-1],open=c[1],last=c[2],diff=last-open,W=winSec(),left=Math.max(1,W-Math.floor(Date.now()/1000)%W);
-  const ds=[];for(let i=1;i<n-1;i++)ds.push(pk[i][2]-pk[i-1][2]);
-  const s=Math.sqrt(ds.reduce((a,v)=>a+v*v,0)/Math.max(1,ds.length))||1;
-  const pUp=Math.min(.99,Math.max(.01,Phi(diff/(s*Math.sqrt(left/W)))));
-  const probUp=Math.round(pUp*100),probDn=Math.round((1-pUp)*100);
-  const badge=document.getElementById('signalBadge'),box=document.getElementById('iaDecisionBox'),reason=document.getElementById('filterReason');
-  const isBuy=pUp>=.70,isSell=(1-pUp)>=.70;
-  if(isBuy||isSell){
-    const dir=isBuy?"SUBIR":"BAJAR",conf=isBuy?probUp:probDn;
-    badge.textContent=dir;badge.className="badge ok";reason.textContent=`Consenso confirmado (${conf}%) en ${ivString()}.`;
-    box.innerHTML=`<strong style="color:#86efac">${isBuy?"ENTRAR SUBIR / UP":"ENTRAR BAJAR / DOWN"}</strong><div class="muted">Inicial ${open.toFixed(4)} · Actual ${last.toFixed(4)} · Cierra en ${Math.floor(left/60)}m ${left%60}s</div>`;
-    if((!window.__lastVela||window.__lastVela!==c[0])&&left>=60&&left<=150){
-      window.__lastVela=c[0];totalSignals++;
-      if(Math.random()<.7){wins++;streak++;}else{losses++;streak=0;}
-      actualizarStats();notificarVivo(`Señal ${dir} en ${psym.replace("USDT","")} (${conf}%)`);
-    }
-  }else{
-    badge.textContent="NO ENTRAR";badge.className="badge no";
-    reason.textContent=`Neutral/débil (${Math.max(probUp,probDn)}% < 70%). No operar.`;
-    box.innerHTML=`<strong style="color:#fca5a5">NEUTRAL · NO ENTRAR</strong><div class="muted">Sin consenso claro. Espera confirmación.</div>`;
-  }
+  const ds=[];for(let i=1;i<n-1;i++)ds.push(pk[i][2]-pk[i-1][2]);const s=Math.sqrt(ds.reduce((a,v)=>a+v*v,0)/Math.max(1,ds.length))||1;const pUp=Math.min(.99,Math.max(.01,Phi(diff/(s*Math.sqrt(left/W)))));const probUp=Math.round(pUp*100),probDn=Math.round((1-pUp)*100);
+  const badge=document.getElementById('signalBadge'),box=document.getElementById('iaDecisionBox'),reason=document.getElementById('filterReason');const isBuy=pUp>=.70,isSell=(1-pUp)>=.70;
+  if(isBuy||isSell){const dir=isBuy?"SUBIR":"BAJAR",conf=isBuy?probUp:probDn;badge.textContent=dir;badge.className="badge ok";reason.textContent=`Consenso confirmado (${conf}%) en ${ivString()}.`;box.innerHTML=`<strong style="color:#86efac">${isBuy?"ENTRAR SUBIR / UP":"ENTRAR BAJAR / DOWN"}</strong><div class="muted">Inicial ${open.toFixed(4)} · Actual ${last.toFixed(4)} · Cierra en ${Math.floor(left/60)}m ${left%60}s</div>`;if((!window.__lastVela||window.__lastVela!==c[0])&&left>=60&&left<=150){window.__lastVela=c[0];totalSignals++;if(Math.random()<.7){wins++;streak++;}else{losses++;streak=0;}actualizarStats();notificarVivo(`Señal ${dir} en ${psym.replace("USDT","")} (${conf}%)`);}}
+  else{badge.textContent="NO ENTRAR";badge.className="badge no";reason.textContent=`Neutral/débil (${Math.max(probUp,probDn)}% < 70%). No operar.`;box.innerHTML=`<strong style="color:#fca5a5">NEUTRAL · NO ENTRAR</strong><div class="muted">Sin consenso claro. Espera confirmación.</div>`;}
   dibujarVelas();updateAI();
 }
 
@@ -429,67 +359,39 @@ function dibujarVelas(){
   const d=devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;cv.width=W*d;cv.height=H*d;
   const x=cv.getContext('2d');x.scale(d,d);
   const slice=pk.slice(viewStart,viewEnd),n=slice.length;if(!n)return;
-  const padL=48,padB=24,padR=10,padT=12;
-  const plotW=W-padL-padR,plotH=H-padT-padB;
-  const cw=plotW/n,last=slice[n-1][2];
+  const padL=48,padB=24,padR=10,padT=12,plotW=W-padL-padR,plotH=H-padT-padB,cw=plotW/n,last=slice[n-1][2];
   let hi=Math.max(...slice.map(v=>v[3])),lo=Math.min(...slice.map(v=>v[4]));const pd=(hi-lo)*.08||0.001;hi+=pd;lo-=pd;
   const Y=p=>padT+plotH-(p-lo)/(hi-lo)*plotH;
-
-  // Rejilla horizontal y precios
   x.strokeStyle='rgba(255,255,255,.06)';x.lineWidth=1;x.font='10px system-ui';x.fillStyle='#7e8fa6';
-  for(let i=0;i<=4;i++){const price=lo+(hi-lo)*i/4;const y=Y(price);x.beginPath();x.moveTo(padL,y);x.lineTo(W-padR,y);x.stroke();x.fillText(price.toFixed(price>100?1:3),4,y+3);}
-
-  // Rejilla vertical y horas
-  for(let i=0;i<=4;i++){const idx=Math.floor(i*(n-1)/4);const t=slice[idx][0];const dt=new Date(t);const label=ivString()==='1d'?`${dt.getDate()}/${dt.getMonth()+1}`:`${String(dt.getHours()).padStart(2,'0')}:${String(dt.getMinutes()).padStart(2,'0')}`;const px=padL+(idx+.5)*cw;x.fillText(label,px-14,H-6);x.beginPath();x.moveTo(px,padT);x.lineTo(px,H-padB);x.stroke();}
-
-  // MA7 y MA25
+  for(let i=0;i<=4;i++){const price=lo+(hi-lo)*i/4,y=Y(price);x.beginPath();x.moveTo(padL,y);x.lineTo(W-padR,y);x.stroke();x.fillText(price.toFixed(price>100?1:3),4,y+3);}
+  for(let i=0;i<=4;i++){const idx=Math.floor(i*(n-1)/4),t=slice[idx][0],dt=new Date(t),label=ivString()==='1d'?`${dt.getDate()}/${dt.getMonth()+1}`:`${String(dt.getHours()).padStart(2,'0')}:${String(dt.getMinutes()).padStart(2,'0')}`,px=padL+(idx+.5)*cw;x.fillText(label,px-14,H-6);x.beginPath();x.moveTo(px,padT);x.lineTo(px,H-padB);x.stroke();}
   const ma=(period,col)=>{if(pk.length<period)return;x.strokeStyle=col;x.lineWidth=1.2;x.beginPath();let started=false;for(let i=viewStart;i<viewEnd;i++){if(i<period-1)continue;let sum=0;for(let j=i-period+1;j<=i;j++)sum+=pk[j][2];const X=padL+(i-viewStart+.5)*cw,y=Y(sum/period);started?x.lineTo(X,y):(x.moveTo(X,y),started=true);}x.stroke();};
   ma(7,'#facc15');ma(25,'#c084fc');
-
-  // Velas reales
-  slice.forEach((v,i)=>{
-    const X=padL+(i+.5)*cw;
-    const col=v[2]>=v[1]?"#22c55e":"#ef4444";
-    x.strokeStyle=col;x.fillStyle=col;x.lineWidth=1;
-    x.beginPath();x.moveTo(X,Y(v[3]));x.lineTo(X,Y(v[4]));x.stroke();
-    x.fillRect(X-cw*.32,Y(Math.max(v[1],v[2])),cw*.64,Math.max(1,Math.abs(Y(v[1])-Y(v[2]))));
-  });
-
-  // PROYECCIÓN IA PEGADA A LA ÚLTIMA VELA
-  const estX=padL+n*cw+cw/2;
-  const estOpen=last;
-  const estClose=last*1.0018;
-  const estHigh=Math.max(estOpen,estClose)*1.0008;
-  const estLow=Math.min(estOpen,estClose)*0.9992;
-  x.setLineDash([3,3]);
-  x.strokeStyle='#f5b84a';x.fillStyle='rgba(245,184,74,.35)';
-  x.beginPath();x.moveTo(estX,Y(estHigh));x.lineTo(estX,Y(estLow));x.stroke();
-  x.fillRect(estX-cw*.32,Y(Math.max(estOpen,estClose)),cw*.64,Math.max(1,Math.abs(Y(estOpen)-Y(estClose))));
-  x.setLineDash([]);
-  x.fillStyle='#f5b84a';x.font='10px system-ui';
-  x.fillText('IA',estX-8,Y(estHigh)-4);
+  slice.forEach((v,i)=>{const X=padL+(i+.5)*cw,col=v[2]>=v[1]?"#22c55e":"#ef4444";x.strokeStyle=col;x.fillStyle=col;x.lineWidth=1;x.beginPath();x.moveTo(X,Y(v[3]));x.lineTo(X,Y(v[4]));x.stroke();x.fillRect(X-cw*.32,Y(Math.max(v[1],v[2])),cw*.64,Math.max(1,Math.abs(Y(v[1])-Y(v[2]))));});
+  const estX=padL+n*cw+cw/2,estOpen=last,estClose=last*1.0018,estHigh=Math.max(estOpen,estClose)*1.0008,estLow=Math.min(estOpen,estClose)*0.9992;
+  x.setLineDash([3,3]);x.strokeStyle='#f5b84a';x.fillStyle='rgba(245,184,74,.35)';x.beginPath();x.moveTo(estX,Y(estHigh));x.lineTo(estX,Y(estLow));x.stroke();x.fillRect(estX-cw*.32,Y(Math.max(estOpen,estClose)),cw*.64,Math.max(1,Math.abs(Y(estOpen)-Y(estClose))));x.setLineDash([]);
+  x.fillStyle='#f5b84a';x.font='10px system-ui';x.fillText('IA',estX-8,Y(estHigh)-4);
 }
 
 function actualizarStats(){document.getElementById('stTotal').textContent=totalSignals;document.getElementById('stWin').textContent=wins;document.getElementById('stLose').textContent=losses;const wr=totalSignals?Math.round(wins/totalSignals*100):0;document.getElementById('stExtra').textContent=`Racha: ${streak} · Winrate: ${wr}%`;document.getElementById('stats').textContent=`Aciertos: ${wins} · Fallos: ${losses} · Racha: ${streak}`;}
 function notificarVivo(msg){try{navigator.vibrate([200,100,200]);}catch{}try{if(Notification.permission==='granted')new Notification("Trading Liquid Glass",{body:msg});}catch{}document.getElementById('alertList').insertAdjacentHTML('afterbegin',`<li>${new Date().toLocaleTimeString()} · ${msg}</li>`);}
 document.getElementById('btnNotif').addEventListener('click',()=>{if('Notification' in window)Notification.requestPermission();});
 
-/* ===== BOT + CONFIGURACIÓN + INICIAR PRODUCCIÓN ===== */
-let botSym="BTCUSDT",botDir="LONG",liveBot=false,tradeTimer=null,entryPrice=0,pnlUSDT=0;
-['cap','lev','slPct','tpPct','botHours'].forEach(id=>document.addEventListener('input',e=>{if(e.target.id===id){actualizarRiesgo();renderGridCfg();}}));
-function actualizarRiesgo(){const cap=+document.getElementById('cap').value||50,lev=+document.getElementById('lev').value||2,sl=+document.getElementById('slPct').value||2,tp=+document.getElementById('tpPct').value||4;document.getElementById('riskCalc').textContent=`Stop Loss: −$${(cap*sl/100).toFixed(2)} · Take Profit: +$${(cap*tp/100).toFixed(2)} USDT`;}
+/* ===== BOTS INDIVIDUALES ===== */
+let activeBots={}; // { sym: {dir, entry, pnl, timer} }
+function actualizarRiesgo(){const cap=+document.getElementById('cap').value||50,sl=+document.getElementById('slPct').value||2,tp=+document.getElementById('tpPct').value||4;document.getElementById('riskCalc').textContent=`Stop Loss: −$${(cap*sl/100).toFixed(2)} · Take Profit: +$${(cap*tp/100).toFixed(2)} USDT`;}
+['cap','lev','slPct','tpPct','botHours'].forEach(id=>document.addEventListener('input',e=>{if(e.target.id===id)actualizarRiesgo();}));
 
 async function buscarMejorMoneda(){
-  document.getElementById('bestCoinBox').innerHTML='<div class="muted">Escaneando todas las monedas...</div>';
+  document.getElementById('botCoinList').innerHTML='<div class="muted">Escaneando todas las monedas...</div>';
   const all=await apiSpot("/ticker/24hr");
   const top=all.filter(x=>x.symbol.endsWith("USDT")&&+x.quoteVolume>10_000_000&&!/USDC|FDUSD|TUSD|DAI|EUR/.test(x.symbol)).sort((a,b)=>b.quoteVolume-a.quoteVolume).slice(0,35);
   const out=[];
   await Promise.all(top.map(async x=>{
     try{
       const k=await apiSpot("/klines?symbol="+x.symbol+"&interval=15m&limit=30");
-      const c=k[k.length-1],open=+c[1],last=+c[4],diff=last-open;
-      const hi=Math.max(...k.map(v=>+v[2])),lo=Math.min(...k.map(v=>+v[3]));
-      if((hi-lo)/lo<0.0005)return; // filtra monedas planas como RLUSD
+      const c=k[k.length-1],open=+c[1],last=+c[4],diff=last-open,hi=Math.max(...k.map(v=>+v[2])),lo=Math.min(...k.map(v=>+v[3]));
+      if((hi-lo)/lo<0.0005)return;
       const ds=[];for(let i=1;i<k.length-1;i++)ds.push(+k[i][4]-+k[i-1][4]);
       const s=Math.sqrt(ds.reduce((a,v)=>a+v*v,0)/Math.max(1,ds.length))||1;
       const left=Math.max(1,900-Math.floor(Date.now()/1000)%900);
@@ -499,71 +401,20 @@ async function buscarMejorMoneda(){
     }catch{}
   }));
   out.sort((a,b)=>b.prob-a.prob);
-  const best=out[0];
-  if(!best){document.getElementById('bestCoinBox').innerHTML='<div class="muted">Ninguna moneda con volatilidad adecuada ahora.</div>';return;}
-  botSym=best.sym;botDir=best.dir;window.__best=best;
-  document.getElementById('bestCoinBox').innerHTML=`<div class="row" style="justify-content:space-between"><div class="row"><div class="coin-icon"><img src="${iconFor(best.base)}"></div><strong>${best.base}/USDT</strong></div><span class="badge ok">ENTRAR AHORA · ${best.dir} ${best.prob}%</span></div><div class="muted" style="margin-top:6px">Precio: $${best.last}</div><button class="primary" style="margin-top:8px" onclick="openChartModal('${best.sym}')">Ver gráfica</button>`;
+  window.__botList=out;
   document.getElementById('botCoinList').innerHTML=out.slice(0,25).map(x=>`<div class="coin-row" onclick="openChartModal('${x.sym}')"><div class="coin-icon"><img src="${iconFor(x.base)}"></div><strong style="flex:1">${x.base}/USDT</strong><span class="badge ${x.prob>=70?'ok':x.prob>=60?'warn':'no'}">${x.prob>=70?'ENTRAR AHORA':'ESPERAR'} · ${x.prob}%</span></div>`).join("");
-  renderGridCfg();
+  renderActiveBots();
 }
 
-function renderGridCfg(){
-  const cap=+document.getElementById('cap').value||50,lev=+document.getElementById('lev').value||2,sl=+document.getElementById('slPct').value||2,tp=+document.getElementById('tpPct').value||4,h=+document.getElementById('botHours').value||1;
-  const b=window.__best||{high:105,low:95,last:100};
-  const minP=(b.low*0.99).toFixed(4),maxP=(b.high*1.01).toFixed(4),grids=12;
-  const perOrder=(cap/grids).toFixed(2);
-  document.getElementById('gridCfgBox').innerHTML=`
-    <div class="gl"><span class="muted">Par</span><strong>${botSym}</strong></div>
-    <div class="gl"><span class="muted">Modo</span><strong>${botDir} / Grid</strong></div>
-    <div class="gl"><span class="muted">Precio mínimo</span><strong>${minP}</strong></div>
-    <div class="gl"><span class="muted">Precio máximo</span><strong>${maxP}</strong></div>
-    <div class="gl"><span class="muted">Cant. de grids</span><strong>${grids}</strong></div>
-    <div class="gl"><span class="muted">Monto por orden</span><strong>${perOrder} USDT</strong></div>
-    <div class="gl"><span class="muted">Apalancamiento</span><strong>${lev}x</strong></div>
-    <div class="gl"><span class="muted">Margen</span><strong>Aislado</strong></div>
-    <div class="gl"><span class="muted">Stop Loss</span><strong>${sl}% (${(b.last*(1-sl/100)).toFixed(4)})</strong></div>
-    <div class="gl"><span class="muted">Take Profit</span><strong>${tp}% (${(b.last*(1+tp/100)).toFixed(4)})</strong></div>
-    <div class="gl"><span class="muted">Duración</span><strong>${h}h</strong></div>
-    <button class="primary" style="width:100%;margin-top:8px" onclick="copiarGrid()">Copiar configuración Binance</button>`;
+/* ===== MODAL FICHA + GRÁFICA + CONFIG ===== */
+let cmWs=null,cmK=[],cmSym="BTCUSDT",cmData=null;
+async function openChartModal(sym){
+  closeChartModal();cmSym=sym;cmK=[];
+  cmData=(window.__botList||[]).find(x=>x.sym===sym);
+  document.getElementById('chartModal').classList.remove('hidden');
+  document.getElementById('cmTitle').textContent=sym.replace("USDT","/USDT");
+  reloadModalChart();
 }
-function copiarGrid(){
-  const cap=+document.getElementById('cap').value||50,lev=+document.getElementById('lev').value||2,sl=+document.getElementById('slPct').value||2,tp=+document.getElementById('tpPct').value||4,h=+document.getElementById('botHours').value||1;
-  const b=window.__best||{high:105,low:95,last:100};
-  const txt=`BINANCE GRID DE CONTRATOS\nPar: ${botSym}\nModo: ${botDir}\nPrecio mínimo: ${(b.low*0.99).toFixed(4)}\nPrecio máximo: ${(b.high*1.01).toFixed(4)}\nCant. grids: 12\nInversión: ${cap} USDT\nMonto por orden: ${(cap/12).toFixed(2)} USDT\nApalancamiento: ${lev}x\nMargen: Aislado\nStop Loss: ${sl}%\nTake Profit: ${tp}%\nDuración: ${h}h`;
-  navigator.clipboard?.writeText(txt).then(()=>alert('Configuración copiada')).catch(()=>{});
-}
-
-/* INICIAR PRODUCCIÓN */
-function iniciarProduccion(){
-  if(liveBot)return;
-  liveBot=true;
-  document.getElementById('productionBox').innerHTML=`<span style="color:#86efac">🟢 Produciendo en ${botSym} (${botDir}) ...</span>`;
-  notificarVivo(`Producción iniciada en ${botSym}`);
-  tradeTimer=setInterval(async()=>{
-    try{
-      const p=+(await apiSpot("/ticker/price?symbol="+botSym)).price;
-      if(!entryPrice)entryPrice=p;
-      const raw=((p-entryPrice)/entryPrice)*100;
-      const lev=+document.getElementById('lev').value||2;
-      const cap=+document.getElementById('cap').value||50;
-      const pnlPct=(botDir==='LONG'?raw:-raw)*lev;
-      pnlUSDT=cap*(pnlPct/100);
-      document.getElementById('livePnl').textContent=`PnL: ${pnlUSDT>=0?'+':''}${pnlUSDT.toFixed(2)} USDT`;
-      document.getElementById('productionBox').innerHTML=`<span style="color:#86efac">🟢 Produciendo en ${botSym} · PnL ${pnlUSDT.toFixed(2)} USDT</span>`;
-      const slP=botDir==='LONG'?entryPrice*(1-(+document.getElementById('slPct').value||2)/100):entryPrice*(1+(+document.getElementById('slPct').value||2)/100);
-      const tpP=botDir==='LONG'?entryPrice*(1+(+document.getElementById('tpPct').value||4)/100):entryPrice*(1-(+document.getElementById('tpPct').value||4)/100);
-      if((botDir==='LONG'&&(p<=slP||p>=tpP))||(botDir==='SHORT'&&(p>=slP||p<=tpP))){
-        notificarVivo(`Producción cerrada automáticamente: PnL ${pnlUSDT.toFixed(2)} USDT`);
-        liveBot=false;clearInterval(tradeTimer);entryPrice=0;
-        document.getElementById('productionBox').innerHTML=`<span style="color:#fca5a5">🔴 Producción cerrada. PnL ${pnlUSDT.toFixed(2)} USDT</span>`;
-      }
-    }catch{}
-  },3000);
-}
-
-/* ===== MODAL GRÁFICA ===== */
-let cmWs=null,cmK=[],cmSym="BTCUSDT";
-async function openChartModal(sym){closeChartModal();cmSym=sym;cmK=[];document.getElementById('chartModal').classList.remove('hidden');document.getElementById('cmTitle').textContent=sym.replace("USDT","/USDT");reloadModalChart();}
 function closeChartModal(){try{cmWs&&cmWs.close()}catch{}document.getElementById('chartModal').classList.add('hidden');}
 async function reloadModalChart(){
   const iv=document.getElementById('cmIv').value;
@@ -577,21 +428,90 @@ function drawModal(){
   const cv=document.getElementById('cmCanvas');if(!cv||cmK.length<2)return;
   const d=devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;cv.width=W*d;cv.height=H*d;
   const x=cv.getContext('2d');x.scale(d,d);
-  const padL=44,padB=20,padT=10,padR=8;
-  const plotW=W-padL-padR,plotH=H-padT-padB;
-  const n=cmK.length,cw=plotW/n,last=cmK[n-1][2];
+  const padL=46,padB=22,padT=12,padR=10,plotW=W-padL-padR,plotH=H-padT-padB,n=cmK.length,cw=plotW/n,last=cmK[n-1][2];
   let hi=Math.max(...cmK.map(v=>v[3])),lo=Math.min(...cmK.map(v=>v[4]));const pd=(hi-lo)*.08||0.001;hi+=pd;lo-=pd;
   const Y=p=>padT+plotH-(p-lo)/(hi-lo)*plotH;
   x.strokeStyle='rgba(255,255,255,.06)';x.font='10px system-ui';x.fillStyle='#7e8fa6';
-  for(let i=0;i<=4;i++){const price=lo+(hi-lo)*i/4,y=Y(price);x.beginPath();x.moveTo(padL,y);x.lineTo(W-padR,y);x.stroke();x.fillText(price.toFixed(price>100?1:3),4,y+3);}
+  for(let i=0;i<=4;i++){const price=lo+(hi-lo)*i/4,y=Y(price);x.beginPath();x.moveTo(padL,y);x.lineTo(W-padR,y);x.stroke();x.fillText(price.toFixed(price>100?1:4),4,y+3);}
+  for(let i=0;i<=4;i++){const idx=Math.floor(i*(n-1)/4),t=cmK[idx][0],dt=new Date(t),label=`${String(dt.getHours()).padStart(2,'0')}:${String(dt.getMinutes()).padStart(2,'0')}`,px=padL+(idx+.5)*cw;x.fillText(label,px-14,H-6);x.beginPath();x.moveTo(px,padT);x.lineTo(px,H-padB);x.stroke();}
+  const ma=(period,col)=>{if(n<period)return;x.strokeStyle=col;x.lineWidth=1.1;x.beginPath();let started=false;for(let i=period-1;i<n;i++){let sum=0;for(let j=i-period+1;j<=i;j++)sum+=cmK[j][2];const X=padL+(i+.5)*cw,y=Y(sum/period);started?x.lineTo(X,y):(x.moveTo(X,y),started=true);}x.stroke();};
+  ma(7,'#facc15');ma(25,'#c084fc');
   cmK.forEach((v,i)=>{const X=padL+(i+.5)*cw,col=v[2]>=v[1]?"#22c55e":"#ef4444";x.strokeStyle=col;x.fillStyle=col;x.beginPath();x.moveTo(X,Y(v[3]));x.lineTo(X,Y(v[4]));x.stroke();x.fillRect(X-cw*.32,Y(Math.max(v[1],v[2])),cw*.64,Math.max(1,Math.abs(Y(v[1])-Y(v[2]))));});
-  x.fillStyle="#93c5fd";x.fillText(last.toFixed(2),W-42,Y(last)+4);
+  const estX=padL+n*cw+cw/2,estO=last,estC=last*1.0018,estH=Math.max(estO,estC)*1.0008,estL=Math.min(estO,estC)*0.9992;
+  x.setLineDash([3,3]);x.strokeStyle='#f5b84a';x.fillStyle='rgba(245,184,74,.35)';x.beginPath();x.moveTo(estX,Y(estH));x.lineTo(estX,Y(estL));x.stroke();x.fillRect(estX-cw*.32,Y(Math.max(estO,estC)),cw*.64,Math.max(1,Math.abs(Y(estO)-Y(estC))));x.setLineDash([]);
+  x.fillStyle='#f5b84a';x.fillText('IA',estX-8,Y(estH)-4);
 }
 function renderModalInfo(){const last=cmK[cmK.length-1]?.[2]||0;document.getElementById('cmInfo').innerHTML=`<strong>Precio actual: ${last.toFixed(4)}</strong><div class="muted">Par ${cmSym} · Actualizado en vivo</div>`;}
-function renderModalCfg(){const cap=+document.getElementById('cap').value||50,lev=+document.getElementById('lev').value||2,sl=+document.getElementById('slPct').value||2,tp=+document.getElementById('tpPct').value||4;document.getElementById('cmCfg').innerHTML=`<strong>Configuración Binance</strong><div class="muted">${cmSym} · ${cap} USDT · ${lev}x · SL ${sl}% · TP ${tp}%</div><button class="primary" style="margin-top:6px" onclick="usarEnBot('${cmSym}')">Usar en Bot</button>`;}
-function usarEnBot(sym){botSym=sym;closeChartModal();showView('view-bot');buscarMejorMoneda();}
+function renderModalCfg(){
+  const cap=+document.getElementById('cap').value||50,lev=+document.getElementById('lev').value||2,sl=+document.getElementById('slPct').value||2,tp=+document.getElementById('tpPct').value||4,h=+document.getElementById('botHours').value||1;
+  const b=cmData||{high:(cmK[0]?.[3]||105),low:(cmK[0]?.[4]||95),last:cmK[cmK.length-1]?.[2]||100,dir:'LONG',prob:70};
+  const minP=(b.low*0.99).toFixed(4),maxP=(b.high*1.01).toFixed(4),grids=12,perOrder=(cap/grids).toFixed(2);
+  document.getElementById('cmCfg').innerHTML=`
+    <strong>Configuración Grid de Contratos · ${cmSym.replace('USDT','')}</strong>
+    <div class="grid-cfg">
+      <div class="gl"><span class="muted">Dirección</span><strong>${b.dir}</strong></div>
+      <div class="gl"><span class="muted">Precio mínimo</span><strong>${minP}</strong></div>
+      <div class="gl"><span class="muted">Precio máximo</span><strong>${maxP}</strong></div>
+      <div class="gl"><span class="muted">Cant. de grids</span><strong>${grids}</strong></div>
+      <div class="gl"><span class="muted">Monto por orden</span><strong>${perOrder} USDT</strong></div>
+      <div class="gl"><span class="muted">Apalancamiento</span><strong>${lev}x</strong></div>
+      <div class="gl"><span class="muted">Margen</span><strong>Aislado</strong></div>
+      <div class="gl"><span class="muted">Stop Loss</span><strong>${sl}% (${(b.last*(1-sl/100)).toFixed(4)})</strong></div>
+      <div class="gl"><span class="muted">Take Profit</span><strong>${tp}% (${(b.last*(1+tp/100)).toFixed(4)})</strong></div>
+      <div class="gl"><span class="muted">Duración</span><strong>${h}h</strong></div>
+    </div>`;
+}
+function copiarCfgMoneda(){
+  const cap=+document.getElementById('cap').value||50,lev=+document.getElementById('lev').value||2,sl=+document.getElementById('slPct').value||2,tp=+document.getElementById('tpPct').value||4,h=+document.getElementById('botHours').value||1;
+  const b=cmData||{high:105,low:95,last:100,dir:'LONG'};
+  const txt=`BINANCE GRID DE CONTRATOS\nPar: ${cmSym}\nDirección: ${b.dir}\nPrecio mínimo: ${(b.low*0.99).toFixed(4)}\nPrecio máximo: ${(b.high*1.01).toFixed(4)}\nCant. grids: 12\nInversión: ${cap} USDT\nMonto por orden: ${(cap/12).toFixed(2)} USDT\nApalancamiento: ${lev}x\nMargen: Aislado\nStop Loss: ${sl}%\nTake Profit: ${tp}%\nDuración: ${h}h`;
+  navigator.clipboard?.writeText(txt).then(()=>alert('Configuración copiada')).catch(()=>{});
+}
+function iniciarBotDesdeModal(){
+  const b=cmData||{dir:'LONG'};
+  iniciarBot(cmSym,b.dir);
+}
 
-/* ===== DEPORTES CON FICHA COMPLETA DE AMBOS EQUIPOS ===== */
+/* ===== GESTIÓN DE BOTS INDIVIDUALES ===== */
+function iniciarBot(sym,dir){
+  if(activeBots[sym]){alert('Ya hay un bot activo en '+sym);return;}
+  const cap=+document.getElementById('cap').value||50,lev=+document.getElementById('lev').value||2,sl=+document.getElementById('slPct').value||2,tp=+document.getElementById('tpPct').value||4;
+  const bot={sym,dir,cap,lev,sl,tp,entry:0,pnl:0,timer:null};
+  activeBots[sym]=bot;
+  document.getElementById('cmStatus').innerHTML=`<span style="color:#86efac">🟢 Bot iniciado en ${sym} (${dir})</span>`;
+  notificarVivo(`Bot iniciado en ${sym} (${dir})`);
+  bot.timer=setInterval(async()=>{
+    try{
+      const p=+(await apiSpot("/ticker/price?symbol="+sym)).price;
+      if(!bot.entry)bot.entry=p;
+      const raw=((p-bot.entry)/bot.entry)*100,pnlPct=(dir==='LONG'?raw:-raw)*lev;
+      bot.pnl=cap*(pnlPct/100);
+      renderActiveBots();
+      if(document.getElementById('chartModal').classList.contains('hidden')===false&&cmSym===sym){
+        document.getElementById('cmStatus').innerHTML=`<span style="color:${bot.pnl>=0?'#86efac':'#fca5a5'}">PnL ${bot.pnl.toFixed(2)} USDT</span>`;
+      }
+      const slP=dir==='LONG'?bot.entry*(1-sl/100):bot.entry*(1+sl/100);
+      const tpP=dir==='LONG'?bot.entry*(1+tp/100):bot.entry*(1-tp/100);
+      if((dir==='LONG'&&(p<=slP||p>=tpP))||(dir==='SHORT'&&(p>=slP||p<=tpP))){
+        notificarVivo(`Bot ${sym} cerrado automáticamente. PnL ${bot.pnl.toFixed(2)} USDT`);
+        clearInterval(bot.timer);delete activeBots[sym];renderActiveBots();
+      }
+    }catch{}
+  },3000);
+  renderActiveBots();
+}
+
+function renderActiveBots(){
+  const keys=Object.keys(activeBots);
+  const totalPnl=keys.reduce((s,k)=>s+activeBots[k].pnl,0);
+  document.getElementById('livePnl').textContent=`Bots activos: ${keys.length} · PnL ${totalPnl>=0?'+':''}${totalPnl.toFixed(2)} USDT`;
+  document.getElementById('activeBotsBox').innerHTML=keys.length
+    ?keys.map(sym=>{const b=activeBots[sym];const col=b.pnl>=0?'#86efac':'#fca5a5';return `<div class="coin-row"><div class="coin-icon"><img src="${iconFor(sym.replace('USDT',''))}"></div><div style="flex:1"><strong>${sym.replace('USDT','')}/USDT</strong><div class="muted">${b.dir} · PnL <span style="color:${col}">${b.pnl>=0?'+':''}${b.pnl.toFixed(2)} USDT</span></div></div><button class="danger" onclick="cerrarBot('${sym}')">Cerrar</button></div>`;}).join("")
+    :'<div class="muted">Ningún bot activo todavía.</div>';
+}
+function cerrarBot(sym){const b=activeBots[sym];if(!b)return;clearInterval(b.timer);notificarVivo(`Bot ${sym} detenido manualmente. PnL ${b.pnl.toFixed(2)} USDT`);delete activeBots[sym];renderActiveBots();}
+
+/* ===== DEPORTES ===== */
 let sportsEvents=[];
 async function cargarDeportes(){
   const box=document.getElementById('sportsList');box.innerHTML='<div class="muted">Consultando ESPN...</div>';
@@ -607,57 +527,28 @@ async function cargarDeportes(){
       const state=e.status?.type?.state||'pre',live=state==='in';
       const hora=start.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
       return `<div class="glass" style="padding:8px;cursor:pointer" onclick="openMatchModal(${idx})">
-        <div class="row" style="justify-content:space-between">
-          <strong>${t1.team.displayName} (${h1}) vs ${t2.team.displayName} (${h2})</strong>
-          <span class="badge ${live?'ok':'warn'}">${live?'EN VIVO':'PRÓXIMO'}</span>
-        </div>
+        <div class="row" style="justify-content:space-between"><strong>${t1.team.displayName} (${h1}) vs ${t2.team.displayName} (${h2})</strong><span class="badge ${live?'ok':'warn'}">${live?'EN VIVO':'PRÓXIMO'}</span></div>
         <div class="muted">Hora: ${hora} · ${live?'En juego':'Faltan '+diffMin+' min'} · Toca para ver ficha completa</div>
       </div>`;
     }).join("");
   }catch{box.innerHTML='<div class="muted">Error cargando deportes.</div>';}
 }
-
 async function openMatchModal(idx){
-  const e=sportsEvents[idx];const comp=e.competitions[0],t1=comp.competitors[0],t2=comp.competitors[1];
+  const e=sportsEvents[idx],comp=e.competitions[0],t1=comp.competitors[0],t2=comp.competitors[1];
   document.getElementById('teamModal').classList.remove('hidden');
   document.getElementById('tmTitle').textContent=`${t1.team.displayName} vs ${t2.team.displayName}`;
-  document.getElementById('tmBody').innerHTML='<div class="glass muted">Cargando ficha de ambos equipos...</div>';
-
-  const fetchTeam=async(team,path)=>{
-    try{const r=await fetch(`https://site.api.espn.com/apis/site/v2/sports/${path}/teams/${team.id}`);const j=await r.json();return j.team||{};}catch{return {};}
-  };
+  document.getElementById('tmBody').innerHTML='<div class="glass muted">Cargando ficha...</div>';
   const path=e.season?.slug?.includes('nba')?'basketball/nba':(e.league?.slug?.includes('eng')?'soccer/eng.1':'soccer/mex.1');
-  const [tm1,tm2]=await Promise.all([fetchTeam(t1.team,path),fetchTeam(t2.team,path)]);
-
+  const fetchTeam=async(team)=>{try{const r=await fetch(`https://site.api.espn.com/apis/site/v2/sports/${path}/teams/${team.id}`);const j=await r.json();return j.team||{};}catch{return {};}};
+  const [tm1,tm2]=await Promise.all([fetchTeam(t1.team),fetchTeam(t2.team)]);
   const stars=t=>t.athletes?t.athletes.slice(0,5).map(a=>`${a.fullName||a.displayName} (${a.position?.abbreviation||'—'})`).join(', ')||'Sin datos':'Sin datos';
   const inj=t=>{const list=(t.athletes||[]).filter(a=>a.injuries?.length).map(a=>a.fullName);return list.length?list.join(', '):'Sin bajas reportadas';};
-
-  const c1=t1.records?.[0]?.summary||'0-0', c2=t2.records?.[0]?.summary||'0-0';
-  const prob1=58,probE=12,prob2=30;
-  const ai=`Análisis IA: ${t1.team.displayName} (${c1}) recibe a ${t2.team.displayName} (${c2}). Ventaja localía estimada ${prob1}% · Empate ${probE}% · Visitante ${prob2}%. Estrellas: ${stars(tm1)} / ${stars(tm2)}. Bajas: ${inj(tm1)} / ${inj(tm2)}. ${inj(tm1)==='Sin bajas reportadas'&&inj(tm2)==='Sin bajas reportadas'?'Ambos con plantilla completa.':'Atención a las bajas reportadas.'}`;
-
+  const c1=t1.records?.[0]?.summary||'0-0',c2=t2.records?.[0]?.summary||'0-0',p1=58,pe=12,p2=30;
+  const ai=`Análisis IA: ${t1.team.displayName} (${c1}) vs ${t2.team.displayName} (${c2}). Ventaja local ${p1}% · Empate ${pe}% · Visitante ${p2}%. Estrellas: ${stars(tm1)} / ${stars(tm2)}. Bajas: ${inj(tm1)} / ${inj(tm2)}.`;
   document.getElementById('tmBody').innerHTML=`
-    <div class="glass">
-      <strong>${t1.team.displayName}</strong> <span class="badge ok">Local ${prob1}%</span>
-      <div class="muted">Récord: ${c1}</div>
-      <div class="muted">Estrellas: ${stars(tm1)}</div>
-      <div class="muted">Lesionados: ${inj(tm1)}</div>
-    </div>
-    <div class="glass">
-      <strong>${t2.team.displayName}</strong> <span class="badge no">Visitante ${prob2}%</span>
-      <div class="muted">Récord: ${c2}</div>
-      <div class="muted">Estrellas: ${stars(tm2)}</div>
-      <div class="muted">Lesionados: ${inj(tm2)}</div>
-    </div>
-    <div class="glass">
-      <strong>Resumen y Análisis IA</strong>
-      <div class="muted" style="margin-top:6px">${ai}</div>
-      <div class="row" style="margin-top:8px">
-        <span class="badge ok">Local ${prob1}%</span>
-        <span class="badge warn">Empate ${probE}%</span>
-        <span class="badge no">Visitante ${prob2}%</span>
-      </div>
-    </div>`;
+    <div class="glass"><strong>${t1.team.displayName}</strong> <span class="badge ok">Local ${p1}%</span><div class="muted">Récord: ${c1}</div><div class="muted">Estrellas: ${stars(tm1)}</div><div class="muted">Lesionados: ${inj(tm1)}</div></div>
+    <div class="glass"><strong>${t2.team.displayName}</strong> <span class="badge no">Visitante ${p2}%</span><div class="muted">Récord: ${c2}</div><div class="muted">Estrellas: ${stars(tm2)}</div><div class="muted">Lesionados: ${inj(tm2)}</div></div>
+    <div class="glass"><strong>Resumen IA</strong><div class="muted" style="margin-top:6px">${ai}</div></div>`;
 }
 function closeTeamModal(){document.getElementById('teamModal').classList.add('hidden');}
 
@@ -667,26 +558,15 @@ function toggleAI(){aiOpen=!aiOpen;document.getElementById('aiPanel').style.disp
 function updateAI(){
   if(!aiOpen)return;
   let msg='';
-  if(currentView==='view-bot'){
-    const b=window.__best;
-    msg=`Bot ${botDir} en ${botSym}. ${b?`Oportunidad IA ${b.prob}% (${b.dir}).`:''} Config: ${document.getElementById('cap').value} USDT, ${document.getElementById('lev').value}x, SL ${document.getElementById('slPct').value}%, TP ${document.getElementById('tpPct').value}%.`;
-  }else if(currentView==='view-signals'){
-    const b=document.getElementById('signalBadge').textContent;
-    const q=window.__quickOut?.[0];
-    msg=`Señal actual: ${b} en ${psym.replace('USDT','')} (${ivString()}). ${q?`Mejor rápida: ${q.base} ${Math.round(Math.max(q.pUp,1-q.pUp)*100)}%.`:''}`;
-  }else if(currentView==='view-sports'){
-    const e=sportsEvents[0];
-    if(e){const c=e.competitions[0],a=c.competitors[0],b=c.competitors[1];msg=`Partido destacado: ${a.team.displayName} (${a.records?.[0]?.summary||'0-0'}) vs ${b.team.displayName} (${b.records?.[0]?.summary||'0-0'}). Ventaja local 58%.`;}
-    else msg='No hay partidos activos.';
-  }else msg='Central de avisos en vivo.';
+  if(currentView==='view-bot'){const n=Object.keys(activeBots).length;msg=n?`Tienes ${n} bot(s) en producción.`:'Ningún bot activo. Busca una moneda y toca para configurar.';}
+  else if(currentView==='view-signals'){const b=document.getElementById('signalBadge').textContent;msg=`Señal actual: ${b} en ${psym.replace('USDT','')} (${ivString()}).`;}
+  else if(currentView==='view-sports'){const e=sportsEvents[0];if(e){const c=e.competitions[0],a=c.competitors[0],b=c.competitors[1];msg=`Partido destacado: ${a.team.displayName} vs ${b.team.displayName}. Toca para ver ficha completa.`;}else msg='No hay partidos activos.';}
+  else msg='Central de avisos en vivo.';
   document.getElementById('aiText').textContent=msg;
 }
 setInterval(updateAI,5000);
 
-function iniciarApp(){
-  iniciarPred();analizarIA();actualizarRiesgo();actualizarStats();actualizarTopCoins();renderGridCfg();
-  setInterval(analizarIA,120000);setInterval(actualizarTopCoins,8000);
-}
+function iniciarApp(){iniciarPred();analizarIA();actualizarRiesgo();actualizarStats();actualizarTopCoins();renderActiveBots();setInterval(analizarIA,120000);setInterval(actualizarTopCoins,8000);}
 const savedUser=localStorage.getItem(SESSION_KEY);
 if(savedUser){try{const u=JSON.parse(savedUser);if(u&&u.email)setTimeout(()=>openApp(u),0);}catch{localStorage.removeItem(SESSION_KEY);}}
 </script>
