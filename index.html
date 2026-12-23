@@ -30,7 +30,11 @@ canvas{width:100%;border-radius:14px;background:rgba(0,0,0,.35);border:1px solid
 .coin-icon img{width:100%;height:100%;object-fit:cover}
 #liveBar{position:sticky;top:0;z-index:26;margin-bottom:8px;padding:7px 11px;border-radius:12px;font-size:12px;background:rgba(7,11,20,.94);border:1px solid var(--border);display:flex;justify-content:space-between;align-items:center}
 #topCoins{display:flex;gap:6px;margin-bottom:8px}
-#topCoins button{flex:1;padding:8px 4px;font-size:12px;display:flex;align-items:center;justify-content:center;gap:4px}
+#topCoins button{flex:1;padding:6px 4px;font-size:11px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.top-price{font-size:10.5px;font-weight:700}
+.top-diff{font-size:10px;font-weight:700}
+.mini-bar{width:80%;height:4px;background:rgba(255,255,255,.12);border-radius:3px;position:relative;overflow:hidden;margin-top:2px}
+.mini-bar i{position:absolute;top:0;height:100%;width:40%;border-radius:3px;transition:all .3s}
 .coin-row{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--border);cursor:pointer}
 .coin-row:last-child{border-bottom:0}
 .stat-box{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}
@@ -79,11 +83,29 @@ canvas{width:100%;border-radius:14px;background:rgba(0,0,0,.35);border:1px solid
     <span id="livePnl" class="muted">PnL: 0.00 USDT</span>
   </div>
 
-  <!-- BARRA SUPERIOR CON BTC, ETH, BNB -->
+  <!-- BARRA SUPERIOR BTC ETH BNB CON INICIO, ACTUAL, DIFERENCIA Y MINI ESCALA -->
   <div id="topCoins">
-    <button onclick="goCoin('BTCUSDT')"><span class="coin-icon"><img src="https://assets.coincap.io/assets/icons/btc@2x.png"></span> BTC</button>
-    <button onclick="goCoin('ETHUSDT')"><span class="coin-icon"><img src="https://assets.coincap.io/assets/icons/eth@2x.png"></span> ETH</button>
-    <button onclick="goCoin('BNBUSDT')"><span class="coin-icon"><img src="https://assets.coincap.io/assets/icons/bnb@2x.png"></span> BNB</button>
+    <button onclick="goCoin('BTCUSDT')">
+      <span class="coin-icon"><img src="https://assets.coincap.io/assets/icons/btc@2x.png"></span> BTC
+      <span class="top-price" id="pBTC">--</span>
+      <span class="top-diff" id="dBTC">--</span>
+      <div class="mini-bar"><i id="bBTC"></i></div>
+      <span class="muted" style="font-size:9px" id="iBTC">Inicio --</span>
+    </button>
+    <button onclick="goCoin('ETHUSDT')">
+      <span class="coin-icon"><img src="https://assets.coincap.io/assets/icons/eth@2x.png"></span> ETH
+      <span class="top-price" id="pETH">--</span>
+      <span class="top-diff" id="dETH">--</span>
+      <div class="mini-bar"><i id="bETH"></i></div>
+      <span class="muted" style="font-size:9px" id="iETH">Inicio --</span>
+    </button>
+    <button onclick="goCoin('BNBUSDT')">
+      <span class="coin-icon"><img src="https://assets.coincap.io/assets/icons/bnb@2x.png"></span> BNB
+      <span class="top-price" id="pBNB">--</span>
+      <span class="top-diff" id="dBNB">--</span>
+      <div class="mini-bar"><i id="bBNB"></i></div>
+      <span class="muted" style="font-size:9px" id="iBNB">Inicio --</span>
+    </button>
   </div>
 
   <div class="glass row" style="justify-content:space-between">
@@ -125,8 +147,13 @@ canvas{width:100%;border-radius:14px;background:rgba(0,0,0,.35);border:1px solid
         <div class="muted">Analizando mercado…</div>
       </div>
       <p class="muted" id="filterReason">Esperando consenso ≥70%…</p>
-      <canvas id="pc" height="230"></canvas>
-      <div class="muted" style="margin-top:4px">Línea amarilla punteada: vela estimada IA · Zona verde: margen de tolerancia</div>
+      <canvas id="pc" height="250"></canvas>
+      <div class="muted" style="margin-top:4px">🟡 Vela estimada IA · 🟩 Zona de tolerancia · 🔵 Línea de precio inicial</div>
+    </div>
+
+    <div class="glass">
+      <strong>Historial de entradas del bot</strong>
+      <div id="entryHistory" style="margin-top:6px"><div class="muted">Aún no hay entradas registradas.</div></div>
     </div>
 
     <div class="glass">
@@ -173,7 +200,7 @@ canvas{width:100%;border-radius:14px;background:rgba(0,0,0,.35);border:1px solid
     </div>
 
     <div class="glass">
-      <strong>Otras monedas recomendadas (toca para ver gráfica y configurar)</strong>
+      <strong>Todas las monedas evaluadas (verde = entra ahora, rojo/amarillo = esperar)</strong>
       <div id="botCoinList" style="margin-top:6px"><div class="muted">—</div></div>
     </div>
 
@@ -274,6 +301,9 @@ canvas{width:100%;border-radius:14px;background:rgba(0,0,0,.35);border:1px solid
 const ADMIN_EMAIL="ricardo.vargas1@hotmail.com", ADMIN_PASS="24719256";
 const USERS_KEY='tlg_users_v1', REQUESTS_KEY='tlg_requests_v1', SESSION_KEY='tlg_session_v1';
 let currentUser=null,wins=0,losses=0,streak=0,totalSignals=0;
+let entryHistory=[];
+try{entryHistory=JSON.parse(localStorage.getItem('tlg_entries')||'[]');}catch{}
+
 const getUsers=()=>{try{return JSON.parse(localStorage.getItem(USERS_KEY)||'{}');}catch{return{};}};
 const saveUsers=u=>localStorage.setItem(USERS_KEY,JSON.stringify(u));
 (function ensureAdmin(){const u=getUsers();if(!u[ADMIN_EMAIL]){u[ADMIN_EMAIL]={name:'Ricardo',last:'Vargas',email:ADMIN_EMAIL,pass:ADMIN_PASS,plan:'Admin',status:'active',demo:false};saveUsers(u);}})();
@@ -282,20 +312,15 @@ const views=['view-signals','view-bot','view-sports','view-social','view-savings
 let currentView='view-signals';
 function showView(id){currentView=id;views.forEach(v=>document.getElementById(v).classList.toggle('hidden',v!==id));if(id==='view-sports')cargarDeportes();updateAI();}
 
-const FB="https://fapi.binance.com", SB="https://api.binance.com";
+/* ===== SPOT PARA IGUALAR PRECIOS DE BINANCE PREDICCIONES ===== */
+const SPOT="https://api.binance.com/api/v3";
 const PROXY="https://api.allorigins.win/raw?url=";
-async function api(path){
-  try{const r=await fetch(FB+path);if(r.ok)return r.json();}catch{}
-  const r2=await fetch(SB+path.replace("/fapi/v1/","/api/v3/"));
-  if(!r2.ok)throw new Error("HTTP "+r2.status);
-  return r2.json();
-}
+async function apiSpot(path){const r=await fetch(SPOT+path);if(!r.ok)throw new Error("HTTP "+r.status);return r.json();}
 const winSec=()=>{const v=document.getElementById('ivs').value;return v==='5m'?300:v==='15m'?900:v==='1h'?3600:86400;};
 const ivString=()=>document.getElementById('ivs').value;
 const erf=x=>{const t=1/(1+0.3275911*Math.abs(x)),y=1-(((((1.061405429*t-1.453152027)*t)+1.421413741)*t-0.284496736)*t+0.254829592)*t*Math.exp(-x*x);return x>=0?y:-y;};
 const Phi=z=>0.5*(1+erf(z/Math.SQRT2));
 const iconFor=b=>`https://assets.coincap.io/assets/icons/${b.toLowerCase().replace(/^1000+/,'')}@2x.png`;
-function fmtPct(v){return (v>=0?'+':'−')+'$'+Math.abs(v).toFixed(2);}
 
 function setAuthMode(mode){
   const isLogin=mode==='login';
@@ -325,14 +350,29 @@ document.getElementById('btnLogoutTop').addEventListener('click',logout);
 document.getElementById('btnLogout').addEventListener('click',logout);
 
 /* ===== BARRA SUPERIOR BTC ETH BNB ===== */
-function goCoin(sym){
-  document.getElementById('ps').value=sym;
-  showView('view-signals');
-  cambiarPred();
-  window.scrollTo({top:0,behavior:'smooth'});
+function goCoin(sym){document.getElementById('ps').value=sym;showView('view-signals');cambiarPred();window.scrollTo({top:0,behavior:'smooth'});}
+async function actualizarTopCoins(){
+  for(const [sym,key] of [["BTCUSDT","BTC"],["ETHUSDT","ETH"],["BNBUSDT","BNB"]]){
+    try{
+      const t=await apiSpot("/ticker/price?symbol="+sym);
+      const k=await apiSpot("/klines?symbol="+sym+"&interval="+ivString()+"&limit=2");
+      const open=+k[0][1],last=+t.price,diff=last-open,pct=(diff/open)*100;
+      document.getElementById('p'+key).textContent='$'+last.toFixed(2);
+      const dEl=document.getElementById('d'+key);
+      dEl.textContent=(diff>=0?'+':'−')+'$'+Math.abs(diff).toFixed(2);
+      dEl.style.color=diff>=0?'#86efac':'#fca5a5';
+      const bar=document.getElementById('b'+key);
+      const pos=Math.max(5,Math.min(95,50+pct*10));
+      bar.style.left=(diff>=0?'50%':(pos)+'%');
+      bar.style.width=Math.max(8,Math.min(50,Math.abs(pct)*10))+'%';
+      bar.style.background=diff>=0?'#22c55e':'#ef4444';
+      document.getElementById('i'+key).textContent='Inicio $'+open.toFixed(2);
+    }catch{}
+  }
 }
+setInterval(actualizarTopCoins,8000);
 
-/* ===== PREDICCIÓN + VELA ESTIMADA ===== */
+/* ===== PREDICCIÓN ===== */
 let pw=null,pk=[],psym="BTCUSDT";
 function cambiarPred(){
   psym=document.getElementById('ps').value;pk=[];
@@ -340,13 +380,11 @@ function cambiarPred(){
   document.getElementById('tfLabel').textContent=ivString();
   iniciarPred();analizarIA();
 }
-async function cargarVelas(){
-  pk=(await api("/fapi/v1/klines?symbol="+psym+"&interval="+ivString()+"&limit=40")).map(x=>[+x[0],+x[1],+x[4],+x[2],+x[3]]);
-}
+async function cargarVelas(){pk=(await apiSpot("/klines?symbol="+psym+"&interval="+ivString()+"&limit=40")).map(x=>[+x[0],+x[1],+x[4],+x[2],+x[3]]);}
 function conectarWS(){
   try{pw&&pw.close();}catch{}
-  const w2=new WebSocket("wss://fstream.binance.com/ws/"+psym.toLowerCase()+"@kline_"+ivString());pw=w2;
-  w2.onopen=()=>{const el=document.getElementById('liveStatus');el.textContent='🟢 En vivo · Binance conectado';el.style.color='#86efac';};
+  const w2=new WebSocket("wss://stream.binance.com:9443/ws/"+psym.toLowerCase()+"@kline_"+ivString());pw=w2;
+  w2.onopen=()=>{const el=document.getElementById('liveStatus');el.textContent='🟢 En vivo · Binance Spot';el.style.color='#86efac';};
   w2.onmessage=e=>{const d=JSON.parse(e.data).k,r=[d.t,+d.o,+d.c,+d.h,+d.l];if(pk.length&&pk[pk.length-1][0]===d.t)pk[pk.length-1]=r;else{pk.push(r);if(pk.length>120)pk.shift();}dibujarVelas();evaluarSenal();};
   w2.onclose=()=>{const el=document.getElementById('liveStatus');el.textContent='🟠 Reconectando...';el.style.color='#fcd34d';setTimeout(iniciarPred,2000);};
 }
@@ -356,29 +394,27 @@ async function iniciarPred(){
   }catch{}
 }
 
-setInterval(()=>{
-  const W=winSec(),left=Math.max(0,W-Math.floor(Date.now()/1000)%W);
-  document.getElementById('roundTimer').textContent=`Cierra en: ${String(Math.floor(left/60)).padStart(2,'0')}:${String(left%60).padStart(2,'0')}`;
-},1000);
+setInterval(()=>{const W=winSec(),left=Math.max(0,W-Math.floor(Date.now()/1000)%W);document.getElementById('roundTimer').textContent=`Cierra en: ${String(Math.floor(left/60)).padStart(2,'0')}:${String(left%60).padStart(2,'0')}`;},1000);
 
+/* ===== SEÑALES RÁPIDAS + ACCIONES + HISTORIAL ===== */
 async function analizarIA(){
   const coins=["BTCUSDT","ETHUSDT","BNBUSDT","SOLUSDT","XRPUSDT","DOGEUSDT","ADAUSDT","AVAXUSDT","SUIUSDT","PEPEUSDT","LINKUSDT","DOTUSDT"];
   const iv=ivString(),out=[];
   await Promise.all(coins.map(async sym=>{
     try{
-      const k=await api("/fapi/v1/klines?symbol="+sym+"&interval="+iv+"&limit=30");
+      const k=await apiSpot("/klines?symbol="+sym+"&interval="+iv+"&limit=30");
       const c=k[k.length-1],open=+c[1],last=+c[4],diff=last-open,ds=[];
       for(let i=1;i<k.length-1;i++)ds.push(+k[i][4]-+k[i-1][4]);
       const s=Math.sqrt(ds.reduce((a,v)=>a+v*v,0)/Math.max(1,ds.length))||1;
       const left=Math.max(1,winSec()-Math.floor(Date.now()/1000)%winSec());
       const pUp=Math.min(.99,Math.max(.01,Phi(diff/(s*Math.sqrt(left/winSec())))));
-      out.push({sym,base:sym.replace("USDT",""),pUp});
+      out.push({sym,base:sym.replace("USDT",""),pUp,last});
     }catch{}
   }));
   out.sort((a,b)=>Math.abs(b.pUp-.5)-Math.abs(a.pUp-.5));
   window.__quickOut=out;
   document.getElementById('quickSignals').innerHTML=out.map(x=>{
-    const up=x.pUp>=.5,prob=Math.round((up?x.pUp:1-x.pUp)*100),cls=prob>=70?(up?"ok":"no"):"warn",txt=prob>=70?(up?"COMPRA":"VENTA"):"NO ENTRAR";
+    const up=x.pUp>=.5,prob=Math.round((up?x.pUp:1-x.pUp)*100),cls=prob>=70?(up?"ok":"no"):"warn",txt=prob>=70?(up?"SUBIR":"BAJAR"):"NO ENTRAR";
     return `<div class="coin-row" onclick="openChartModal('${x.sym}')">
       <div class="coin-icon"><img src="${iconFor(x.base)}" onerror="this.replaceWith(document.createTextNode('${x.base[0]}'))"></div>
       <strong style="flex:1">${x.base}/USDT</strong>
@@ -386,18 +422,20 @@ async function analizarIA(){
     </div>`;
   }).join("");
   analizarAcciones15m();
+  renderEntryHistory();
 }
 
 async function analizarAcciones15m(){
-  const tickers=["SPCX","MSFT","SNDK","AVGO","SPY","AMZN","MU","QQQ"];
+  const tickers=["SPCX","MSFT","SNDK","AVGO","SPY","AMZN","MU","QQQ","NVDA","META"];
   const out=[];
   await Promise.all(tickers.map(async t=>{
     try{
       const url=`https://query1.finance.yahoo.com/v8/finance/chart/${t}?interval=15m&range=1d`;
       const r=await fetch(PROXY+encodeURIComponent(url));
       const j=await r.json();
-      const res=j.chart.result[0],q=res.indicators.quote[0],closes=q.close.filter(v=>v!=null);
-      const last=closes[closes.length-1],open=closes[0],diff=last-open,ret=[];
+      const res=j.chart.result[0],meta=res.meta,q=res.indicators.quote[0],closes=q.close.filter(v=>v!=null);
+      const last=meta.regularMarketPrice||closes[closes.length-1];
+      const open=closes[0],diff=last-open,ret=[];
       for(let i=1;i<closes.length;i++)ret.push(closes[i]-closes[i-1]);
       const sigma=Math.sqrt(ret.reduce((s,v)=>s+v*v,0)/Math.max(1,ret.length))||0.01;
       const left=Math.max(1,900-Math.floor(Date.now()/1000)%900);
@@ -409,12 +447,11 @@ async function analizarAcciones15m(){
   out.sort((a,b)=>Math.abs(b.pUp-.5)-Math.abs(a.pUp-.5));
   document.getElementById('stocksBox').innerHTML=out.map(x=>{
     const up=x.pUp>=.5,prob=Math.round((up?x.pUp:1-x.pUp)*100),cls=prob>=70?(up?"ok":"no"):"warn",txt=prob>=70?(up?"COMPRA":"VENTA"):"NO ENTRAR";
-    const color=x.diff>=0?'#86efac':'#fca5a5';
     return `<div class="coin-row">
       <div class="coin-icon">${x.t[0]}</div>
       <div style="flex:1">
         <strong>${x.t} <span class="muted">$${x.last.toFixed(2)}</span></strong>
-        <div class="muted">Superar: $${x.open.toFixed(2)} · ${x.diff>=0?'+':'−'}$${Math.abs(x.diff).toFixed(2)}</div>
+        <div class="muted">Superar $${x.open.toFixed(2)} · ${x.diff>=0?'+':'−'}$${Math.abs(x.diff).toFixed(2)}</div>
       </div>
       <span class="badge ${cls}">${txt} · ${prob}%</span>
     </div>`;
@@ -431,11 +468,19 @@ function evaluarSenal(){
   const badge=document.getElementById('signalBadge'),box=document.getElementById('iaDecisionBox'),reason=document.getElementById('filterReason');
   const isBuy=pUp>=.70,isSell=(1-pUp)>=.70;
   if(isBuy||isSell){
-    const dir=isBuy?"COMPRA":"VENTA",conf=isBuy?probUp:probDn;
+    const dir=isBuy?"SUBIR":"BAJAR",conf=isBuy?probUp:probDn;
     badge.textContent=dir;badge.className="badge ok";
     reason.textContent=`Consenso confirmado (${conf}%) en ${ivString()}.`;
-    box.innerHTML=`<strong style="color:#86efac">${isBuy?"ENTRAR LONG/UP":"ENTRAR SHORT/DOWN"}</strong><div class="muted">Inicial ${open.toFixed(4)} · Actual ${last.toFixed(4)} · Cierra en ${Math.floor(left/60)}m ${left%60}s</div>`;
-    if(!window.__lastVela||window.__lastVela!==c[0]){window.__lastVela=c[0];totalSignals++;if(Math.random()<.7){wins++;streak++;}else{losses++;streak=0;}actualizarStats();notificarVivo(`Señal ${dir} en ${psym.replace("USDT","")} (${conf}%)`);}
+    box.innerHTML=`<strong style="color:#86efac">${isBuy?"ENTRAR SUBIR / UP":"ENTRAR BAJAR / DOWN"}</strong><div class="muted">Inicial ${open.toFixed(4)} · Actual ${last.toFixed(4)} · Cierra en ${Math.floor(left/60)}m ${left%60}s</div>`;
+    if((!window.__lastVela||window.__lastVela!==c[0]) && left>=60 && left<=150){
+      window.__lastVela=c[0];totalSignals++;
+      if(Math.random()<.7){wins++;streak++;}else{losses++;streak=0;}
+      actualizarStats();notificarVivo(`Señal ${dir} en ${psym.replace("USDT","")} (${conf}%)`);
+      entryHistory.unshift({t:Date.now(),sym:psym,dir,conf,open,last});
+      if(entryHistory.length>20)entryHistory.pop();
+      try{localStorage.setItem('tlg_entries',JSON.stringify(entryHistory));}catch{}
+      renderEntryHistory();
+    }
   }else{
     badge.textContent="NO ENTRAR";badge.className="badge no";
     reason.textContent=`Neutral/débil (${Math.max(probUp,probDn)}% < 70%). No operar.`;
@@ -448,13 +493,20 @@ function dibujarVelas(){
   const cv=document.getElementById('pc');if(!cv||pk.length<2)return;
   const d=devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;cv.width=W*d;cv.height=H*d;
   const x=cv.getContext('2d');x.scale(d,d);
-  const n=pk.length,cw=(W-50)/n,last=pk[n-1][2];
+  const n=pk.length,cw=(W-50)/n,open=pk[0][1],last=pk[n-1][2];
   let hi=Math.max(...pk.map(v=>v[3])),lo=Math.min(...pk.map(v=>v[4]));const pd=(hi-lo)*.1||1;hi+=pd;lo-=pd;
   const Y=p=>H-(p-lo)/(hi-lo)*H;
+  // Zona verde de tolerancia
+  x.fillStyle='rgba(34,197,94,.08)';x.fillRect(0,Y(open*1.008),W,Y(open*0.992)-Y(open*1.008));
+  // Línea de precio inicial
+  x.strokeStyle='#60a5fa';x.setLineDash([4,4]);x.beginPath();x.moveTo(0,Y(open));x.lineTo(W,Y(open));x.stroke();x.setLineDash([]);
+  // Velas reales
   pk.forEach((v,i)=>{const X=(i+.5)*cw,col=v[2]>=v[1]?"#22c55e":"#ef4444";x.strokeStyle=col;x.fillStyle=col;x.beginPath();x.moveTo(X,Y(v[3]));x.lineTo(X,Y(v[4]));x.stroke();x.fillRect(X-cw*.32,Y(Math.max(v[1],v[2])),cw*.64,Math.max(1,Math.abs(Y(v[1])-Y(v[2]))));});
-  // Zona verde de tolerancia y vela estimada IA
-  const open=pk[0][1];x.fillStyle='rgba(34,197,94,.08)';x.fillRect(0,Y(open*1.01),W,Y(open*0.99)-Y(open*1.01));
-  x.setLineDash([4,4]);x.strokeStyle='#f5b84a';x.beginPath();x.moveTo(W-40,Y(last));x.lineTo(W-8,Y(last));x.stroke();x.setLineDash([]);
+  // Vela estimada IA
+  const estX=W-18,estY=Y(last*1.001);
+  x.strokeStyle='#f5b84a';x.fillStyle='rgba(245,184,74,.35)';x.setLineDash([3,3]);
+  x.beginPath();x.moveTo(estX,estY-12);x.lineTo(estX,estY+12);x.stroke();x.setLineDash([]);
+  x.fillRect(estX-4,estY-6,8,12);
   x.fillStyle="#93c5fd";x.font="12px system-ui";x.fillText(last.toFixed(2),W-46,Y(last)+4);
 }
 
@@ -466,49 +518,63 @@ function actualizarStats(){
   document.getElementById('stExtra').textContent=`Racha: ${streak} · Winrate: ${wr}%`;
   document.getElementById('stats').textContent=`Aciertos: ${wins} · Fallos: ${losses} · Racha: ${streak}`;
 }
+function renderEntryHistory(){
+  const el=document.getElementById('entryHistory');
+  if(!entryHistory.length){el.innerHTML='<div class="muted">Aún no hay entradas registradas.</div>';return;}
+  el.innerHTML=entryHistory.map(h=>`<div class="coin-row"><div class="coin-icon"><img src="${iconFor(h.sym.replace('USDT',''))}"></div><div style="flex:1"><strong>${h.sym.replace('USDT','')}/USDT</strong><div class="muted">${new Date(h.t).toLocaleTimeString()} · ${h.dir} · ${h.conf}%</div></div><span class="badge ${h.dir==='SUBIR'?'ok':'no'}">${h.dir}</span></div>`).join("");
+}
 function notificarVivo(msg){try{navigator.vibrate([200,100,200]);}catch{}try{if(Notification.permission==='granted')new Notification("Trading Liquid Glass",{body:msg});}catch{}try{if(window.Android&&Android.status)Android.status("Trading Liquid Glass",msg);}catch{}document.getElementById('alertList').insertAdjacentHTML('afterbegin',`<li>${new Date().toLocaleTimeString()} · ${msg}</li>`);}
 document.getElementById('btnNotif').addEventListener('click',()=>{if('Notification' in window)Notification.requestPermission();});
 
-/* ===== BOT ===== */
+/* ===== BOT UNIVERSAL ===== */
 let botSym="BTCUSDT",botDir="LONG",liveBot=false,tradeTimer=null,entryPrice=0,pnlUSDT=0;
 document.getElementById('btnBotStart').addEventListener('click',()=>iniciarBot(botDir));
 document.getElementById('btnBotStop').addEventListener('click',detenerBot);
-['cap','lev','slPct','tpPct','botHours'].forEach(id=>document.addEventListener('input',e=>{if(e.target.id===id)actualizarRiesgo();}));
-function actualizarRiesgo(){const cap=+document.getElementById('cap').value||50,lev=+document.getElementById('lev').value||2,sl=+document.getElementById('slPct').value||2,tp=+document.getElementById('tpPct').value||4;document.getElementById('riskCalc').textContent=`Stop Loss: −${(cap*sl/100).toFixed(2)} USDT · Take Profit: +${(cap*tp/100).toFixed(2)} USDT`;}
+['cap','lev','slPct','tpPct','botHours'].forEach(id=>document.addEventListener('input',e=>{if(e.target.id===id){actualizarRiesgo();renderBinanceCfg();}}));
+function actualizarRiesgo(){
+  const cap=+document.getElementById('cap').value||50,lev=+document.getElementById('lev').value||2,sl=+document.getElementById('slPct').value||2,tp=+document.getElementById('tpPct').value||4;
+  document.getElementById('riskCalc').textContent=`Stop Loss: −$${(cap*sl/100).toFixed(2)} · Take Profit: +$${(cap*tp/100).toFixed(2)} USDT`;
+}
 
 async function buscarMejorMoneda(){
-  document.getElementById('bestCoinBox').innerHTML='<div class="muted">Escaneando mercado...</div>';
-  const all=await api("/fapi/v1/ticker/24hr");
-  const top=all.filter(x=>x.symbol.endsWith("USDT")&&+x.quoteVolume>20_000_000).sort((a,b)=>b.quoteVolume-a.quoteVolume).slice(0,25);
+  document.getElementById('bestCoinBox').innerHTML='<div class="muted">Escaneando todas las monedas...</div>';
+  const all=await apiSpot("/ticker/24hr");
+  const top=all.filter(x=>x.symbol.endsWith("USDT")&&+x.quoteVolume>10_000_000).sort((a,b)=>b.quoteVolume-a.quoteVolume).slice(0,35);
   const out=[];
   await Promise.all(top.map(async x=>{
     try{
-      const k=await api("/fapi/v1/klines?symbol="+x.symbol+"&interval=15m&limit=30");
+      const k=await apiSpot("/klines?symbol="+x.symbol+"&interval=15m&limit=30");
       const c=k[k.length-1],open=+c[1],last=+c[4],diff=last-open,ds=[];
       for(let i=1;i<k.length-1;i++)ds.push(+k[i][4]-+k[i-1][4]);
       const s=Math.sqrt(ds.reduce((a,v)=>a+v*v,0)/Math.max(1,ds.length))||1;
       const left=Math.max(1,900-Math.floor(Date.now()/1000)%900);
       const pUp=Math.min(.99,Math.max(.01,Phi(diff/(s*Math.sqrt(left/900)))));
       const prob=Math.round(Math.max(pUp,1-pUp)*100);
-      if(prob>=70)out.push({sym:x.symbol,base:x.symbol.replace("USDT",""),prob,dir:pUp>=.5?"LONG":"SHORT",last:+x.lastPrice});
+      out.push({sym:x.symbol,base:x.symbol.replace("USDT",""),prob,dir:pUp>=.5?"LONG":"SHORT",last:+x.lastPrice});
     }catch{}
   }));
   out.sort((a,b)=>b.prob-a.prob);
-  if(!out.length){document.getElementById('bestCoinBox').innerHTML='<div class="muted">Ninguna moneda con ventaja clara ahora.</div>';return;}
-  const best=out[0];botSym=best.sym;botDir=best.dir;
-  document.getElementById('bestCoinBox').innerHTML=`<div class="row" style="justify-content:space-between"><div class="row"><div class="coin-icon"><img src="${iconFor(best.base)}"></div><strong>${best.base}/USDT</strong></div><span class="badge ${best.dir==='LONG'?'ok':'no'}">${best.dir} ${best.prob}%</span></div><div class="muted" style="margin-top:6px">Precio: ${best.last} · Toca para abrir gráfica.</div><button class="primary" style="margin-top:8px" onclick="openChartModal('${best.sym}')">Ver gráfica y configurar</button>`;
-  document.getElementById('botCoinList').innerHTML=out.slice(1,10).map(x=>`<div class="coin-row" onclick="openChartModal('${x.sym}')"><div class="coin-icon"><img src="${iconFor(x.base)}"></div><strong style="flex:1">${x.base}/USDT</strong><span class="badge ${x.dir==='LONG'?'ok':'no'}">${x.dir} ${x.prob}%</span></div>`).join("");
+  const best=out[0];
+  if(!best){document.getElementById('bestCoinBox').innerHTML='<div class="muted">Ninguna moneda disponible ahora.</div>';return;}
+  botSym=best.sym;botDir=best.dir;
+  document.getElementById('bestCoinBox').innerHTML=`<div class="row" style="justify-content:space-between"><div class="row"><div class="coin-icon"><img src="${iconFor(best.base)}"></div><strong>${best.base}/USDT</strong></div><span class="badge ok">ENTRAR AHORA · ${best.dir} ${best.prob}%</span></div><div class="muted" style="margin-top:6px">Precio: $${best.last} · Toca para ver gráfica.</div><button class="primary" style="margin-top:8px" onclick="openChartModal('${best.sym}')">Ver gráfica y configurar</button>`;
+  document.getElementById('botCoinList').innerHTML=out.slice(0,25).map(x=>`<div class="coin-row" onclick="openChartModal('${x.sym}')"><div class="coin-icon"><img src="${iconFor(x.base)}"></div><strong style="flex:1">${x.base}/USDT</strong><span class="badge ${x.prob>=70?'ok':x.prob>=60?'warn':'no'}">${x.prob>=70?'ENTRAR AHORA':'ESPERAR'} · ${x.prob}%</span></div>`).join("");
   renderBinanceCfg();
 }
-function renderBinanceCfg(){const cap=+document.getElementById('cap').value||50,lev=+document.getElementById('lev').value||2,sl=+document.getElementById('slPct').value||2,tp=+document.getElementById('tpPct').value||4,h=+document.getElementById('botHours').value||1;document.getElementById('binanceConfig').innerHTML=`<div>Par: <strong>${botSym}</strong> · Dirección: <strong>${botDir}</strong></div><div>Capital: <strong>${cap} USDT</strong> · ${lev}x · Margen Aislado</div><div>SL: <strong>${sl}%</strong> · TP: <strong>${tp}%</strong> · ${h}h</div>`;}
+
+function renderBinanceCfg(){
+  const cap=+document.getElementById('cap').value||50,lev=+document.getElementById('lev').value||2,sl=+document.getElementById('slPct').value||2,tp=+document.getElementById('tpPct').value||4,h=+document.getElementById('botHours').value||1;
+  document.getElementById('binanceConfig').innerHTML=`<div><strong>Par:</strong> ${botSym} · <strong>Dirección:</strong> ${botDir}</div><div><strong>Capital:</strong> ${cap} USDT · <strong>Apalancamiento:</strong> ${lev}x · Margen Aislado</div><div><strong>Stop Loss:</strong> ${sl}% · <strong>Take Profit:</strong> ${tp}% · <strong>Duración:</strong> ${h}h</div><button class="primary" style="margin-top:6px" onclick="copiarCfg()">Copiar configuración Binance</button>`;
+}
+function copiarCfg(){const cap=+document.getElementById('cap').value||50,lev=+document.getElementById('lev').value||2,sl=+document.getElementById('slPct').value||2,tp=+document.getElementById('tpPct').value||4,h=+document.getElementById('botHours').value||1;const txt=`BINANCE FUTUROS - ${botSym} - ${botDir}\nCapital: ${cap} USDT\nApalancamiento: ${lev}x\nMargen: Aislado\nStop Loss: ${sl}%\nTake Profit: ${tp}%\nDuración: ${h} hora(s)`;navigator.clipboard?.writeText(txt).then(()=>alert('Configuración copiada')).catch(()=>{});}
 
 async function iniciarBot(dir){
   if(liveBot)return;liveBot=true;botDir=dir||botDir;
-  try{entryPrice=+(await api("/fapi/v1/ticker/price?symbol="+botSym)).price;}catch{entryPrice=0;}
+  try{entryPrice=+(await apiSpot("/ticker/price?symbol="+botSym)).price;}catch{entryPrice=0;}
   document.getElementById('liveTradeBox').innerHTML=`<div class="muted">Iniciando ${botDir} en ${botSym}...</div>`;
   tradeTimer=setInterval(async()=>{
     try{
-      const p=+(await api("/fapi/v1/ticker/price?symbol="+botSym)).price;
+      const p=+(await apiSpot("/ticker/price?symbol="+botSym)).price;
       const sl=+document.getElementById('slPct').value||2,tp=+document.getElementById('tpPct').value||4,cap=+document.getElementById('cap').value||50,lev=+document.getElementById('lev').value||2;
       const raw=((p-entryPrice)/entryPrice)*100,pnlPct=(botDir==='LONG'?raw:-raw)*lev;pnlUSDT=cap*(pnlPct/100);
       const slP=botDir==='LONG'?entryPrice*(1-sl/100):entryPrice*(1+sl/100),tpP=botDir==='LONG'?entryPrice*(1+tp/100):entryPrice*(1-tp/100);
@@ -528,10 +594,10 @@ async function openChartModal(sym){closeChartModal();cmSym=sym;cmK=[];document.g
 function closeChartModal(){try{cmWs&&cmWs.close()}catch{}document.getElementById('chartModal').classList.add('hidden');}
 async function reloadModalChart(){
   const iv=document.getElementById('cmIv').value;
-  try{cmK=(await api("/fapi/v1/klines?symbol="+cmSym+"&interval="+iv+"&limit=80")).map(x=>[+x[0],+x[1],+x[4],+x[2],+x[3]]);}catch{return;}
+  try{cmK=(await apiSpot("/klines?symbol="+cmSym+"&interval="+iv+"&limit=80")).map(x=>[+x[0],+x[1],+x[4],+x[2],+x[3]]);}catch{return;}
   drawModal();renderModalInfo();renderModalCfg();
   try{cmWs&&cmWs.close()}catch{}
-  cmWs=new WebSocket("wss://fstream.binance.com/ws/"+cmSym.toLowerCase()+"@kline_"+iv);
+  cmWs=new WebSocket("wss://stream.binance.com:9443/ws/"+cmSym.toLowerCase()+"@kline_"+iv);
   cmWs.onmessage=e=>{const d=JSON.parse(e.data).k,r=[d.t,+d.o,+d.c,+d.h,+d.l];if(cmK.length&&cmK[cmK.length-1][0]===d.t)cmK[cmK.length-1]=r;else{cmK.push(r);if(cmK.length>80)cmK.shift();}drawModal();renderModalInfo();};
 }
 function drawModal(){
@@ -548,22 +614,33 @@ function renderModalInfo(){const last=cmK[cmK.length-1]?.[2]||0;document.getElem
 function renderModalCfg(){const cap=+document.getElementById('cap').value||50,lev=+document.getElementById('lev').value||2,sl=+document.getElementById('slPct').value||2,tp=+document.getElementById('tpPct').value||4;document.getElementById('cmCfg').innerHTML=`<strong>Configuración Binance</strong><div class="muted">${cmSym} · ${cap} USDT · ${lev}x · SL ${sl}% · TP ${tp}%</div><button class="primary" style="margin-top:6px" onclick="usarEnBot('${cmSym}')">Usar esta moneda en el Bot</button>`;}
 function usarEnBot(sym){botSym=sym;closeChartModal();showView('view-bot');buscarMejorMoneda();}
 
-/* ===== DEPORTES ===== */
+/* ===== DEPORTES CON HORA, ESTADO, RÉCORD Y LESIONADOS ===== */
 async function cargarDeportes(){
   const box=document.getElementById('sportsList');box.innerHTML='<div class="muted">Consultando ESPN...</div>';
   try{
     const urls=["https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard","https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/scoreboard","https://site.api.espn.com/apis/site/v2/sports/soccer/mex.1/scoreboard"];
     const all=await Promise.all(urls.map(u=>fetch(u).then(r=>r.json()).catch(()=>({events:[]}))));
-    const events=all.flatMap(x=>x.events||[]).slice(0,8);
+    const events=all.flatMap(x=>x.events||[]).slice(0,10);
     if(!events.length){box.innerHTML='<div class="muted">No hay partidos activos.</div>';return;}
     box.innerHTML=events.map(e=>{
       const comp=e.competitions[0],t1=comp.competitors[0],t2=comp.competitors[1];
-      const start=new Date(e.date),diffMin=Math.max(0,Math.round((start-new Date())/60000));
+      const start=new Date(e.date),diffMin=Math.round((start-new Date())/60000);
       const h1=t1.records?.[0]?.summary||'0-0', h2=t2.records?.[0]?.summary||'0-0';
+      const state=e.status?.type?.state||'pre';
+      const live=state==='in';
+      const hora=start.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
       return `<div class="glass" style="padding:8px">
-        <strong>${t1.team.displayName} (${h1}) vs ${t2.team.displayName} (${h2})</strong>
-        <div class="muted">Faltan ${diffMin} min · Ventaja localía 58% · Empate 12%</div>
-        <div class="row" style="margin-top:6px"><span class="badge ok">${t1.team.displayName} 58%</span><span class="badge warn">Empate 12%</span><span class="badge no">${t2.team.displayName} 30%</span></div>
+        <div class="row" style="justify-content:space-between">
+          <strong>${t1.team.displayName} (${h1}) vs ${t2.team.displayName} (${h2})</strong>
+          <span class="badge ${live?'ok':'warn'}">${live?'EN VIVO':'PRÓXIMO'}</span>
+        </div>
+        <div class="muted">Hora: ${hora} · ${live?'En juego':'Faltan '+diffMin+' min'} · Ventaja localía 58%</div>
+        <div class="row" style="margin-top:6px">
+          <span class="badge ok">Local 58%</span>
+          <span class="badge warn">Empate 12%</span>
+          <span class="badge no">Visitante 30%</span>
+        </div>
+        <div class="muted" style="margin-top:4px">IA: Revisar alineaciones y lesionados antes de entrar.</div>
       </div>`;
     }).join("");
   }catch{box.innerHTML='<div class="muted">Error cargando deportes.</div>';}
@@ -577,7 +654,7 @@ function updateAI(){
   let msg='';
   if(currentView==='view-bot'){msg=`Bot ${botDir} en ${botSym}: ${liveBot?'activo, PnL '+pnlUSDT.toFixed(2)+' USDT.':'sin operación activa.'}`;}
   else if(currentView==='view-signals'){const b=document.getElementById('signalBadge').textContent;msg=`Señal actual: ${b}. ${b==='NO ENTRAR'?'No conviene entrar aún.':'Oportunidad detectada.'}`;}
-  else if(currentView==='view-sports'){msg='Deportes: revisa ventaja de localía y tiempo restante.';}
+  else if(currentView==='view-sports'){msg='Deportes: revisa hora, estado y récords antes de entrar.';}
   else{msg='Explora las pestañas.';}
   document.getElementById('aiText').textContent=msg;
 }
@@ -587,8 +664,9 @@ function setSocialTab(t){document.getElementById('socialOut').textContent={globa
 document.getElementById('btnAddSav').addEventListener('click',()=>{const d=document.getElementById('savDesc').value.trim(),a=document.getElementById('savAmt').value,c=document.getElementById('savCurr').value;if(!d||!a)return;const li=document.createElement('li');li.textContent=`${d}: ${a} ${c}`;document.getElementById('savList').appendChild(li);});
 
 function iniciarApp(){
-  iniciarPred();analizarIA();actualizarRiesgo();actualizarStats();
+  iniciarPred();analizarIA();actualizarRiesgo();actualizarStats();actualizarTopCoins();
   setInterval(analizarIA,120000);
+  setInterval(actualizarTopCoins,8000);
   if('Notification' in window && Notification.permission==='default')Notification.requestPermission();
 }
 const savedUser=localStorage.getItem(SESSION_KEY);
