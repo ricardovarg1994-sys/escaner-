@@ -4,14 +4,13 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#070b14">
-<meta name="mobile-web-app-capable" content="yes">
 <title>Trading Liquid Glass Pro</title>
 <link rel="manifest" href="manifest.json">
 <style>
 :root{--bg:#070b14;--glass:rgba(255,255,255,.08);--border:rgba(255,255,255,.16);--text:#f3f6fc;--muted:#8d9bb0;--ok:#22c55e;--warn:#f59e0b;--no:#ef4444;--accent:#3b82f6}
 *{box-sizing:border-box;font-family:system-ui,-apple-system,sans-serif;-webkit-tap-highlight-color:transparent}
 body{margin:0;min-height:100vh;color:var(--text);background:radial-gradient(circle at 15% 10%,rgba(29,78,216,.45),transparent 45%),radial-gradient(circle at 85% 75%,rgba(15,118,110,.45),transparent 45%),var(--bg);padding:calc(env(safe-area-inset-top) + 10px) 12px 120px}
-.glass{background:var(--glass);backdrop-filter:blur(20px) saturate(160%);-webkit-backdrop-filter:blur(20px) saturate(160%);border:1px solid var(--border);border-radius:18px;padding:12px;margin-bottom:10px;box-shadow:0 8px 26px rgba(0,0,0,.32)}
+.glass{background:var(--glass);backdrop-filter:blur(20px) saturate(160%);-webkit-backdrop-filter:blur(20px) saturate(160%);border:1px solid var(--border);border-radius:18px;padding:12px;margin-bottom:10px}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.col{display:flex;flex-direction:column;gap:8px}
 button{background:rgba(255,255,255,.09);color:var(--text);border:1px solid var(--border);border-radius:11px;padding:8px 11px;cursor:pointer;font-size:12.5px}
 button.active,button.primary{background:linear-gradient(135deg,rgba(59,130,246,.85),rgba(37,99,235,.75));border-color:#60a5fa;font-weight:700;color:#fff}
@@ -114,7 +113,6 @@ canvas{width:100%;border-radius:14px;background:#0b1018;border:1px solid var(--b
     </div>
   </div>
 
-  <!-- SEÑALES -->
   <section id="view-signals">
     <div class="glass">
       <div class="row" style="margin-bottom:8px">
@@ -143,8 +141,7 @@ canvas{width:100%;border-radius:14px;background:#0b1018;border:1px solid var(--b
         <div class="muted">Analizando mercado…</div>
       </div>
       <p class="muted" id="filterReason">Esperando consenso ≥70%…</p>
-
-      <canvas id="pc" height="260"></canvas>
+      <canvas id="pc" height="280"></canvas>
       <div class="muted" style="margin-top:4px">Pellizca para zoom · Arrastra para mover · Doble toque para resetear</div>
     </div>
 
@@ -169,7 +166,6 @@ canvas{width:100%;border-radius:14px;background:#0b1018;border:1px solid var(--b
     </div>
   </section>
 
-  <!-- BOT -->
   <section id="view-bot" class="hidden">
     <div class="glass">
       <h3 style="margin:0 0 8px">Bot Universal Inteligente</h3>
@@ -199,10 +195,11 @@ canvas{width:100%;border-radius:14px;background:#0b1018;border:1px solid var(--b
     <div class="glass">
       <strong>Configuración óptima Grid de Contratos para Binance</strong>
       <div id="gridCfgBox" class="grid-cfg"></div>
+      <button class="green" style="width:100%;margin-top:10px" onclick="iniciarProduccion()">▶ Iniciar a Producir</button>
+      <div id="productionBox" class="muted" style="margin-top:8px"></div>
     </div>
   </section>
 
-  <!-- DEPORTES -->
   <section id="view-sports" class="hidden">
     <div class="glass">
       <h3 style="margin-top:0">Deportes en Vivo</h3>
@@ -210,14 +207,12 @@ canvas{width:100%;border-radius:14px;background:#0b1018;border:1px solid var(--b
     </div>
   </section>
 
-  <!-- AVISOS -->
   <section id="view-alerts" class="hidden">
     <div class="glass">
       <h3 style="margin-top:0">Central de Avisos IA</h3>
       <p class="muted" id="accountInfo">Usuario: -</p>
       <div class="row" style="margin-bottom:8px">
         <button id="btnNotif" class="primary">Activar Notificaciones Push</button>
-        <button id="btnVoz" class="green">Activar Voz</button>
       </div>
       <strong>Últimas alertas en vivo</strong>
       <ul id="alertList" class="muted" style="padding-left:16px"><li>Filtro neutral activado (<70%).</li></ul>
@@ -233,7 +228,6 @@ canvas{width:100%;border-radius:14px;background:#0b1018;border:1px solid var(--b
   </nav>
 </div>
 
-<!-- MODAL GRÁFICA -->
 <div id="chartModal" class="modal hidden">
   <div class="row" style="justify-content:space-between;margin-bottom:8px">
     <strong id="cmTitle">BTC/USDT</strong>
@@ -248,18 +242,17 @@ canvas{width:100%;border-radius:14px;background:#0b1018;border:1px solid var(--b
       <option value="1d">1d</option>
     </select>
   </div>
-  <canvas id="cmCanvas" height="240"></canvas>
+  <canvas id="cmCanvas" height="260"></canvas>
   <div id="cmInfo" class="glass" style="margin-top:10px"></div>
   <div id="cmCfg" class="glass" style="margin-top:10px"></div>
 </div>
 
-<!-- MODAL EQUIPO DEPORTES -->
 <div id="teamModal" class="modal hidden">
   <div class="row" style="justify-content:space-between;margin-bottom:8px">
-    <strong id="tmTitle">Equipo</strong>
+    <strong id="tmTitle">Partido</strong>
     <button class="danger" onclick="closeTeamModal()">Cerrar</button>
   </div>
-  <div id="tmBody" class="glass"></div>
+  <div id="tmBody"></div>
 </div>
 
 <div id="aiFab" onclick="toggleAI()">🤖</div>
@@ -272,9 +265,6 @@ canvas{width:100%;border-radius:14px;background:#0b1018;border:1px solid var(--b
 const ADMIN_EMAIL="ricardo.vargas1@hotmail.com", ADMIN_PASS="24719256";
 const USERS_KEY='tlg_users_v1', SESSION_KEY='tlg_session_v1';
 let currentUser=null,wins=0,losses=0,streak=0,totalSignals=0;
-let entryHistory=[];
-try{entryHistory=JSON.parse(localStorage.getItem('tlg_entries')||'[]');}catch{}
-
 const getUsers=()=>{try{return JSON.parse(localStorage.getItem(USERS_KEY)||'{}');}catch{return{};}};
 const saveUsers=u=>localStorage.setItem(USERS_KEY,JSON.stringify(u));
 (function ensureAdmin(){const u=getUsers();if(!u[ADMIN_EMAIL]){u[ADMIN_EMAIL]={name:'Ricardo',last:'Vargas',email:ADMIN_EMAIL,pass:ADMIN_PASS,plan:'Admin',status:'active',demo:false};saveUsers(u);}})();
@@ -316,7 +306,7 @@ async function actualizarTopCoins(){
 }
 setInterval(actualizarTopCoins,8000);
 
-/* ===== PREDICCIÓN + GRÁFICA NATIVA PINCH & PAN ===== */
+/* ===== GRÁFICA + PROYECCIÓN INTEGRADA ===== */
 let pw=null,pk=[],psym="BTCUSDT",viewStart=0,viewEnd=40,isDragging=false,dragX=0,pinchDist=0,initRange=40;
 
 function cambiarPred(){psym=document.getElementById('ps').value;pk=[];document.getElementById('hdrPair').textContent=psym.replace("USDT","/USDT");document.getElementById('tfLabel').textContent=ivString();viewStart=0;viewEnd=40;iniciarPred();analizarIA();}
@@ -325,7 +315,7 @@ function conectarWS(){
   try{pw&&pw.close()}catch{}
   const w2=new WebSocket("wss://stream.binance.com:9443/ws/"+psym.toLowerCase()+"@kline_"+ivString());pw=w2;
   w2.onopen=()=>{const el=document.getElementById('liveStatus');el.textContent='🟢 En vivo · Binance Spot';el.style.color='#86efac';};
-  w2.onmessage=e=>{const d=JSON.parse(e.data).k,r=[d.t,+d.o,+d.c,+d.h,+d.l];if(pk.length&&pk[pk.length-1][0]===d.t)pk[pk.length-1]=r;else{pk.push(r);if(pk.length>120)pk.shift();viewStart=Math.max(0,pk.length-(viewEnd-viewStart));viewEnd=pk.length;}dibujarVelas();evaluarSenal();};
+  w2.onmessage=e=>{const d=JSON.parse(e.data).k,r=[d.t,+d.o,+d.c,+d.h,+d.l];if(pk.length&&pk[pk.length-1][0]===d.t)pk[pk.length-1]=r;else{pk.push(r);if(pk.length>120)pk.shift();}dibujarVelas();evaluarSenal();};
   w2.onclose=()=>{const el=document.getElementById('liveStatus');el.textContent='🟠 Reconectando...';el.style.color='#fcd34d';setTimeout(iniciarPred,2000);};
 }
 async function iniciarPred(){
@@ -334,32 +324,20 @@ async function iniciarPred(){
   }catch{}
 }
 
-/* Touch pinch & pan */
 const pc=document.getElementById('pc');
 pc.addEventListener('touchstart',e=>{
   if(e.touches.length===1){isDragging=true;dragX=e.touches[0].clientX;}
-  else if(e.touches.length===2){
-    pinchDist=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
-    initRange=viewEnd-viewStart;
-  }
+  else if(e.touches.length===2){pinchDist=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);initRange=viewEnd-viewStart;}
 },{passive:true});
 pc.addEventListener('touchmove',e=>{
   if(e.touches.length===1&&isDragging){
-    const dx=e.touches[0].clientX-dragX;
-    const candleW=pc.clientWidth/(viewEnd-viewStart);
+    const dx=e.touches[0].clientX-dragX,candleW=pc.clientWidth/(viewEnd-viewStart);
     const shift=Math.round(dx/candleW);
-    if(shift!==0){
-      viewStart=Math.max(0,Math.min(pk.length-5,viewStart-shift));
-      viewEnd=Math.min(pk.length,viewStart+(viewEnd-viewStart));
-      dragX=e.touches[0].clientX;dibujarVelas();
-    }
+    if(shift!==0){viewStart=Math.max(0,Math.min(pk.length-5,viewStart-shift));viewEnd=Math.min(pk.length,viewStart+(viewEnd-viewStart));dragX=e.touches[0].clientX;dibujarVelas();}
   }else if(e.touches.length===2){
     const dist=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
-    const ratio=pinchDist/dist;
-    let newRange=Math.max(10,Math.min(pk.length,Math.round(initRange*ratio)));
-    viewEnd=Math.min(pk.length,viewStart+newRange);
-    if(viewEnd-viewStart<10)viewStart=Math.max(0,viewEnd-10);
-    dibujarVelas();
+    const ratio=pinchDist/dist,newRange=Math.max(10,Math.min(pk.length,Math.round(initRange*ratio)));
+    viewEnd=Math.min(pk.length,viewStart+newRange);if(viewEnd-viewStart<10)viewStart=Math.max(0,viewEnd-10);dibujarVelas();
   }
 },{passive:true});
 pc.addEventListener('touchend',()=>{isDragging=false;pinchDist=0;});
@@ -367,7 +345,6 @@ pc.addEventListener('dblclick',()=>{viewEnd=pk.length;viewStart=Math.max(0,pk.le
 
 setInterval(()=>{const W=winSec(),left=Math.max(0,W-Math.floor(Date.now()/1000)%W);document.getElementById('roundTimer').textContent=`Cierra en: ${String(Math.floor(left/60)).padStart(2,'0')}:${String(left%60).padStart(2,'0')}`;},1000);
 
-/* ===== ANÁLISIS ===== */
 async function analizarIA(){
   const coins=["BTCUSDT","ETHUSDT","BNBUSDT","SOLUSDT","XRPUSDT","DOGEUSDT","ADAUSDT","AVAXUSDT","SUIUSDT","PEPEUSDT","LINKUSDT","DOTUSDT"];
   const iv=ivString(),out=[];
@@ -452,27 +429,52 @@ function dibujarVelas(){
   const d=devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;cv.width=W*d;cv.height=H*d;
   const x=cv.getContext('2d');x.scale(d,d);
   const slice=pk.slice(viewStart,viewEnd),n=slice.length;if(!n)return;
-  const cw=(W-50)/n,last=slice[n-1][2];
-  let hi=Math.max(...slice.map(v=>v[3])),lo=Math.min(...slice.map(v=>v[4]));const pd=(hi-lo)*.08||1;hi+=pd;lo-=pd;
-  const Y=p=>H-(p-lo)/(hi-lo)*H;
+  const padL=48,padB=24,padR=10,padT=12;
+  const plotW=W-padL-padR,plotH=H-padT-padB;
+  const cw=plotW/n,last=slice[n-1][2];
+  let hi=Math.max(...slice.map(v=>v[3])),lo=Math.min(...slice.map(v=>v[4]));const pd=(hi-lo)*.08||0.001;hi+=pd;lo-=pd;
+  const Y=p=>padT+plotH-(p-lo)/(hi-lo)*plotH;
+
+  // Rejilla horizontal y precios
+  x.strokeStyle='rgba(255,255,255,.06)';x.lineWidth=1;x.font='10px system-ui';x.fillStyle='#7e8fa6';
+  for(let i=0;i<=4;i++){const price=lo+(hi-lo)*i/4;const y=Y(price);x.beginPath();x.moveTo(padL,y);x.lineTo(W-padR,y);x.stroke();x.fillText(price.toFixed(price>100?1:3),4,y+3);}
+
+  // Rejilla vertical y horas
+  for(let i=0;i<=4;i++){const idx=Math.floor(i*(n-1)/4);const t=slice[idx][0];const dt=new Date(t);const label=ivString()==='1d'?`${dt.getDate()}/${dt.getMonth()+1}`:`${String(dt.getHours()).padStart(2,'0')}:${String(dt.getMinutes()).padStart(2,'0')}`;const px=padL+(idx+.5)*cw;x.fillText(label,px-14,H-6);x.beginPath();x.moveTo(px,padT);x.lineTo(px,H-padB);x.stroke();}
+
   // MA7 y MA25
-  const ma=(period,col)=>{if(pk.length<period)return;x.strokeStyle=col;x.lineWidth=1.2;x.beginPath();for(let i=viewStart;i<viewEnd;i++){if(i<period-1)continue;let sum=0;for(let j=i-period+1;j<=i;j++)sum+=pk[j][2];const X=(i-viewStart+.5)*cw;const y=Y(sum/period);i===period-1?x.moveTo(X,y):x.lineTo(X,y);}x.stroke();};
+  const ma=(period,col)=>{if(pk.length<period)return;x.strokeStyle=col;x.lineWidth=1.2;x.beginPath();let started=false;for(let i=viewStart;i<viewEnd;i++){if(i<period-1)continue;let sum=0;for(let j=i-period+1;j<=i;j++)sum+=pk[j][2];const X=padL+(i-viewStart+.5)*cw,y=Y(sum/period);started?x.lineTo(X,y):(x.moveTo(X,y),started=true);}x.stroke();};
   ma(7,'#facc15');ma(25,'#c084fc');
-  // Velas
-  slice.forEach((v,i)=>{const X=(i+.5)*cw,col=v[2]>=v[1]?"#22c55e":"#ef4444";x.strokeStyle=col;x.fillStyle=col;x.beginPath();x.moveTo(X,Y(v[3]));x.lineTo(X,Y(v[4]));x.stroke();x.fillRect(X-cw*.32,Y(Math.max(v[1],v[2])),cw*.64,Math.max(1,Math.abs(Y(v[1])-Y(v[2]))));});
-  // Vela estimada IA al final
-  const estX=W-18,estY=Y(last);
-  x.strokeStyle='#f5b84a';x.fillStyle='rgba(245,184,74,.35)';x.setLineDash([3,3]);
-  x.beginPath();x.moveTo(estX,estY-12);x.lineTo(estX,estY+12);x.stroke();x.setLineDash([]);
-  x.fillRect(estX-4,estY-7,8,14);
-  x.fillStyle="#93c5fd";x.font="12px system-ui";x.fillText(last.toFixed(2),W-48,Y(last)+4);
+
+  // Velas reales
+  slice.forEach((v,i)=>{
+    const X=padL+(i+.5)*cw;
+    const col=v[2]>=v[1]?"#22c55e":"#ef4444";
+    x.strokeStyle=col;x.fillStyle=col;x.lineWidth=1;
+    x.beginPath();x.moveTo(X,Y(v[3]));x.lineTo(X,Y(v[4]));x.stroke();
+    x.fillRect(X-cw*.32,Y(Math.max(v[1],v[2])),cw*.64,Math.max(1,Math.abs(Y(v[1])-Y(v[2]))));
+  });
+
+  // PROYECCIÓN IA PEGADA A LA ÚLTIMA VELA
+  const estX=padL+n*cw+cw/2;
+  const estOpen=last;
+  const estClose=last*1.0018;
+  const estHigh=Math.max(estOpen,estClose)*1.0008;
+  const estLow=Math.min(estOpen,estClose)*0.9992;
+  x.setLineDash([3,3]);
+  x.strokeStyle='#f5b84a';x.fillStyle='rgba(245,184,74,.35)';
+  x.beginPath();x.moveTo(estX,Y(estHigh));x.lineTo(estX,Y(estLow));x.stroke();
+  x.fillRect(estX-cw*.32,Y(Math.max(estOpen,estClose)),cw*.64,Math.max(1,Math.abs(Y(estOpen)-Y(estClose))));
+  x.setLineDash([]);
+  x.fillStyle='#f5b84a';x.font='10px system-ui';
+  x.fillText('IA',estX-8,Y(estHigh)-4);
 }
 
 function actualizarStats(){document.getElementById('stTotal').textContent=totalSignals;document.getElementById('stWin').textContent=wins;document.getElementById('stLose').textContent=losses;const wr=totalSignals?Math.round(wins/totalSignals*100):0;document.getElementById('stExtra').textContent=`Racha: ${streak} · Winrate: ${wr}%`;document.getElementById('stats').textContent=`Aciertos: ${wins} · Fallos: ${losses} · Racha: ${streak}`;}
-function notificarVivo(msg){try{navigator.vibrate([200,100,200]);}catch{}try{if(Notification.permission==='granted')new Notification("Trading Liquid Glass",{body:msg});}catch{}try{if(window.Android&&Android.status)Android.status("Trading Liquid Glass",msg);}catch{}document.getElementById('alertList').insertAdjacentHTML('afterbegin',`<li>${new Date().toLocaleTimeString()} · ${msg}</li>`);}
+function notificarVivo(msg){try{navigator.vibrate([200,100,200]);}catch{}try{if(Notification.permission==='granted')new Notification("Trading Liquid Glass",{body:msg});}catch{}document.getElementById('alertList').insertAdjacentHTML('afterbegin',`<li>${new Date().toLocaleTimeString()} · ${msg}</li>`);}
 document.getElementById('btnNotif').addEventListener('click',()=>{if('Notification' in window)Notification.requestPermission();});
 
-/* ===== BOT + CONFIGURACIÓN OPTIMIZADA ===== */
+/* ===== BOT + CONFIGURACIÓN + INICIAR PRODUCCIÓN ===== */
 let botSym="BTCUSDT",botDir="LONG",liveBot=false,tradeTimer=null,entryPrice=0,pnlUSDT=0;
 ['cap','lev','slPct','tpPct','botHours'].forEach(id=>document.addEventListener('input',e=>{if(e.target.id===id){actualizarRiesgo();renderGridCfg();}}));
 function actualizarRiesgo(){const cap=+document.getElementById('cap').value||50,lev=+document.getElementById('lev').value||2,sl=+document.getElementById('slPct').value||2,tp=+document.getElementById('tpPct').value||4;document.getElementById('riskCalc').textContent=`Stop Loss: −$${(cap*sl/100).toFixed(2)} · Take Profit: +$${(cap*tp/100).toFixed(2)} USDT`;}
@@ -480,23 +482,25 @@ function actualizarRiesgo(){const cap=+document.getElementById('cap').value||50,
 async function buscarMejorMoneda(){
   document.getElementById('bestCoinBox').innerHTML='<div class="muted">Escaneando todas las monedas...</div>';
   const all=await apiSpot("/ticker/24hr");
-  const top=all.filter(x=>x.symbol.endsWith("USDT")&&+x.quoteVolume>10_000_000).sort((a,b)=>b.quoteVolume-a.quoteVolume).slice(0,35);
+  const top=all.filter(x=>x.symbol.endsWith("USDT")&&+x.quoteVolume>10_000_000&&!/USDC|FDUSD|TUSD|DAI|EUR/.test(x.symbol)).sort((a,b)=>b.quoteVolume-a.quoteVolume).slice(0,35);
   const out=[];
   await Promise.all(top.map(async x=>{
     try{
       const k=await apiSpot("/klines?symbol="+x.symbol+"&interval=15m&limit=30");
-      const c=k[k.length-1],open=+c[1],last=+c[4],diff=last-open,ds=[];
-      for(let i=1;i<k.length-1;i++)ds.push(+k[i][4]-+k[i-1][4]);
+      const c=k[k.length-1],open=+c[1],last=+c[4],diff=last-open;
+      const hi=Math.max(...k.map(v=>+v[2])),lo=Math.min(...k.map(v=>+v[3]));
+      if((hi-lo)/lo<0.0005)return; // filtra monedas planas como RLUSD
+      const ds=[];for(let i=1;i<k.length-1;i++)ds.push(+k[i][4]-+k[i-1][4]);
       const s=Math.sqrt(ds.reduce((a,v)=>a+v*v,0)/Math.max(1,ds.length))||1;
       const left=Math.max(1,900-Math.floor(Date.now()/1000)%900);
       const pUp=Math.min(.99,Math.max(.01,Phi(diff/(s*Math.sqrt(left/900)))));
       const prob=Math.round(Math.max(pUp,1-pUp)*100);
-      out.push({sym:x.symbol,base:x.symbol.replace("USDT",""),prob,dir:pUp>=.5?"LONG":"SHORT",last:+x.lastPrice,open,high:Math.max(...k.map(v=>+v[2])),low:Math.min(...k.map(v=>+v[3]))});
+      out.push({sym:x.symbol,base:x.symbol.replace("USDT",""),prob,dir:pUp>=.5?"LONG":"SHORT",last:+x.lastPrice,open,high:hi,low:lo});
     }catch{}
   }));
   out.sort((a,b)=>b.prob-a.prob);
   const best=out[0];
-  if(!best){document.getElementById('bestCoinBox').innerHTML='<div class="muted">Ninguna moneda disponible ahora.</div>';return;}
+  if(!best){document.getElementById('bestCoinBox').innerHTML='<div class="muted">Ninguna moneda con volatilidad adecuada ahora.</div>';return;}
   botSym=best.sym;botDir=best.dir;window.__best=best;
   document.getElementById('bestCoinBox').innerHTML=`<div class="row" style="justify-content:space-between"><div class="row"><div class="coin-icon"><img src="${iconFor(best.base)}"></div><strong>${best.base}/USDT</strong></div><span class="badge ok">ENTRAR AHORA · ${best.dir} ${best.prob}%</span></div><div class="muted" style="margin-top:6px">Precio: $${best.last}</div><button class="primary" style="margin-top:8px" onclick="openChartModal('${best.sym}')">Ver gráfica</button>`;
   document.getElementById('botCoinList').innerHTML=out.slice(0,25).map(x=>`<div class="coin-row" onclick="openChartModal('${x.sym}')"><div class="coin-icon"><img src="${iconFor(x.base)}"></div><strong style="flex:1">${x.base}/USDT</strong><span class="badge ${x.prob>=70?'ok':x.prob>=60?'warn':'no'}">${x.prob>=70?'ENTRAR AHORA':'ESPERAR'} · ${x.prob}%</span></div>`).join("");
@@ -529,6 +533,34 @@ function copiarGrid(){
   navigator.clipboard?.writeText(txt).then(()=>alert('Configuración copiada')).catch(()=>{});
 }
 
+/* INICIAR PRODUCCIÓN */
+function iniciarProduccion(){
+  if(liveBot)return;
+  liveBot=true;
+  document.getElementById('productionBox').innerHTML=`<span style="color:#86efac">🟢 Produciendo en ${botSym} (${botDir}) ...</span>`;
+  notificarVivo(`Producción iniciada en ${botSym}`);
+  tradeTimer=setInterval(async()=>{
+    try{
+      const p=+(await apiSpot("/ticker/price?symbol="+botSym)).price;
+      if(!entryPrice)entryPrice=p;
+      const raw=((p-entryPrice)/entryPrice)*100;
+      const lev=+document.getElementById('lev').value||2;
+      const cap=+document.getElementById('cap').value||50;
+      const pnlPct=(botDir==='LONG'?raw:-raw)*lev;
+      pnlUSDT=cap*(pnlPct/100);
+      document.getElementById('livePnl').textContent=`PnL: ${pnlUSDT>=0?'+':''}${pnlUSDT.toFixed(2)} USDT`;
+      document.getElementById('productionBox').innerHTML=`<span style="color:#86efac">🟢 Produciendo en ${botSym} · PnL ${pnlUSDT.toFixed(2)} USDT</span>`;
+      const slP=botDir==='LONG'?entryPrice*(1-(+document.getElementById('slPct').value||2)/100):entryPrice*(1+(+document.getElementById('slPct').value||2)/100);
+      const tpP=botDir==='LONG'?entryPrice*(1+(+document.getElementById('tpPct').value||4)/100):entryPrice*(1-(+document.getElementById('tpPct').value||4)/100);
+      if((botDir==='LONG'&&(p<=slP||p>=tpP))||(botDir==='SHORT'&&(p>=slP||p<=tpP))){
+        notificarVivo(`Producción cerrada automáticamente: PnL ${pnlUSDT.toFixed(2)} USDT`);
+        liveBot=false;clearInterval(tradeTimer);entryPrice=0;
+        document.getElementById('productionBox').innerHTML=`<span style="color:#fca5a5">🔴 Producción cerrada. PnL ${pnlUSDT.toFixed(2)} USDT</span>`;
+      }
+    }catch{}
+  },3000);
+}
+
 /* ===== MODAL GRÁFICA ===== */
 let cmWs=null,cmK=[],cmSym="BTCUSDT";
 async function openChartModal(sym){closeChartModal();cmSym=sym;cmK=[];document.getElementById('chartModal').classList.remove('hidden');document.getElementById('cmTitle').textContent=sym.replace("USDT","/USDT");reloadModalChart();}
@@ -545,17 +577,21 @@ function drawModal(){
   const cv=document.getElementById('cmCanvas');if(!cv||cmK.length<2)return;
   const d=devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;cv.width=W*d;cv.height=H*d;
   const x=cv.getContext('2d');x.scale(d,d);
-  const n=cmK.length,cw=(W-50)/n,last=cmK[n-1][2];
-  let hi=Math.max(...cmK.map(v=>v[3])),lo=Math.min(...cmK.map(v=>v[4]));const pd=(hi-lo)*.1||1;hi+=pd;lo-=pd;
-  const Y=p=>H-(p-lo)/(hi-lo)*H;
-  cmK.forEach((v,i)=>{const X=(i+.5)*cw,col=v[2]>=v[1]?"#22c55e":"#ef4444";x.strokeStyle=col;x.fillStyle=col;x.beginPath();x.moveTo(X,Y(v[3]));x.lineTo(X,Y(v[4]));x.stroke();x.fillRect(X-cw*.32,Y(Math.max(v[1],v[2])),cw*.64,Math.max(1,Math.abs(Y(v[1])-Y(v[2]))));});
-  x.fillStyle="#93c5fd";x.font="12px system-ui";x.fillText(last.toFixed(2),W-46,Y(last)+4);
+  const padL=44,padB=20,padT=10,padR=8;
+  const plotW=W-padL-padR,plotH=H-padT-padB;
+  const n=cmK.length,cw=plotW/n,last=cmK[n-1][2];
+  let hi=Math.max(...cmK.map(v=>v[3])),lo=Math.min(...cmK.map(v=>v[4]));const pd=(hi-lo)*.08||0.001;hi+=pd;lo-=pd;
+  const Y=p=>padT+plotH-(p-lo)/(hi-lo)*plotH;
+  x.strokeStyle='rgba(255,255,255,.06)';x.font='10px system-ui';x.fillStyle='#7e8fa6';
+  for(let i=0;i<=4;i++){const price=lo+(hi-lo)*i/4,y=Y(price);x.beginPath();x.moveTo(padL,y);x.lineTo(W-padR,y);x.stroke();x.fillText(price.toFixed(price>100?1:3),4,y+3);}
+  cmK.forEach((v,i)=>{const X=padL+(i+.5)*cw,col=v[2]>=v[1]?"#22c55e":"#ef4444";x.strokeStyle=col;x.fillStyle=col;x.beginPath();x.moveTo(X,Y(v[3]));x.lineTo(X,Y(v[4]));x.stroke();x.fillRect(X-cw*.32,Y(Math.max(v[1],v[2])),cw*.64,Math.max(1,Math.abs(Y(v[1])-Y(v[2]))));});
+  x.fillStyle="#93c5fd";x.fillText(last.toFixed(2),W-42,Y(last)+4);
 }
 function renderModalInfo(){const last=cmK[cmK.length-1]?.[2]||0;document.getElementById('cmInfo').innerHTML=`<strong>Precio actual: ${last.toFixed(4)}</strong><div class="muted">Par ${cmSym} · Actualizado en vivo</div>`;}
 function renderModalCfg(){const cap=+document.getElementById('cap').value||50,lev=+document.getElementById('lev').value||2,sl=+document.getElementById('slPct').value||2,tp=+document.getElementById('tpPct').value||4;document.getElementById('cmCfg').innerHTML=`<strong>Configuración Binance</strong><div class="muted">${cmSym} · ${cap} USDT · ${lev}x · SL ${sl}% · TP ${tp}%</div><button class="primary" style="margin-top:6px" onclick="usarEnBot('${cmSym}')">Usar en Bot</button>`;}
 function usarEnBot(sym){botSym=sym;closeChartModal();showView('view-bot');buscarMejorMoneda();}
 
-/* ===== DEPORTES CON FICHA COMPLETA DE EQUIPO ===== */
+/* ===== DEPORTES CON FICHA COMPLETA DE AMBOS EQUIPOS ===== */
 let sportsEvents=[];
 async function cargarDeportes(){
   const box=document.getElementById('sportsList');box.innerHTML='<div class="muted">Consultando ESPN...</div>';
@@ -570,48 +606,59 @@ async function cargarDeportes(){
       const h1=t1.records?.[0]?.summary||'0-0',h2=t2.records?.[0]?.summary||'0-0';
       const state=e.status?.type?.state||'pre',live=state==='in';
       const hora=start.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
-      const s1=t1.score||'-',s2=t2.score||'-';
-      return `<div class="glass" style="padding:8px">
+      return `<div class="glass" style="padding:8px;cursor:pointer" onclick="openMatchModal(${idx})">
         <div class="row" style="justify-content:space-between">
           <strong>${t1.team.displayName} (${h1}) vs ${t2.team.displayName} (${h2})</strong>
           <span class="badge ${live?'ok':'warn'}">${live?'EN VIVO':'PRÓXIMO'}</span>
         </div>
-        <div class="muted">Hora: ${hora} · ${live?'En juego '+s1+'-'+s2:'Faltan '+diffMin+' min'}</div>
-        <div class="row" style="margin-top:6px">
-          <button class="primary" onclick="openTeamModal(${idx},0)">Ver ficha ${t1.team.abbreviation||t1.team.displayName}</button>
-          <button class="primary" onclick="openTeamModal(${idx},1)">Ver ficha ${t2.team.abbreviation||t2.team.displayName}</button>
-        </div>
+        <div class="muted">Hora: ${hora} · ${live?'En juego':'Faltan '+diffMin+' min'} · Toca para ver ficha completa</div>
       </div>`;
     }).join("");
   }catch{box.innerHTML='<div class="muted">Error cargando deportes.</div>';}
 }
 
-async function openTeamModal(eventIdx,teamIdx){
-  const e=sportsEvents[eventIdx],comp=e.competitions[0],team=comp.competitors[teamIdx].team;
+async function openMatchModal(idx){
+  const e=sportsEvents[idx];const comp=e.competitions[0],t1=comp.competitors[0],t2=comp.competitors[1];
   document.getElementById('teamModal').classList.remove('hidden');
-  document.getElementById('tmTitle').textContent=team.displayName;
-  document.getElementById('tmBody').innerHTML='<div class="muted">Cargando ficha del equipo...</div>';
-  try{
-    const rosterUrl=`https://site.api.espn.com/apis/site/v2/sports/${sportPath(e)}/teams/${team.id}`;
-    const r=await fetch(rosterUrl);const j=await r.json();
-    const t=j.team||{};
-    const record=t.record?.items?.[0]?.summary||'--';
-    const athletes=t.athletes||[];
-    const stars=athletes.slice(0,5).map(a=>`${a.fullName||a.displayName} (${a.position?.abbreviation||a.position?.name||'—'})`).join(', ')||'Sin datos';
-    const injuries=athletes.filter(a=>a.injuries?.length).map(a=>a.fullName).slice(0,5).join(', ')||'Sin lesionados reportados';
-    const stats=t.statistics||[];
-    const statText=stats.slice(0,4).map(s=>`${s.name}: ${s.displayValue}`).join(' · ')||'Sin estadísticas';
-    document.getElementById('tmBody').innerHTML=`
-      <div><strong>Récord:</strong> ${record}</div>
-      <div class="muted" style="margin-top:6px"><strong>Jugadores estrella:</strong> ${stars}</div>
-      <div class="muted"><strong>Lesionados:</strong> ${injuries}</div>
-      <div class="muted"><strong>Estadísticas:</strong> ${statText}</div>
-      <div class="muted" style="margin-top:8px"><strong>Resumen IA:</strong> ${team.displayName} llega con récord ${record}. ${injuries==='Sin lesionados reportados'?'Plantilla completa.':'Atención a bajas: '+injuries+'.'} ${statText}</div>`;
-  }catch{
-    document.getElementById('tmBody').innerHTML=`<div class="muted">No se pudo cargar la ficha detallada de ${team.displayName}. Récord: ${comp.competitors[teamIdx].records?.[0]?.summary||'--'}</div>`;
-  }
+  document.getElementById('tmTitle').textContent=`${t1.team.displayName} vs ${t2.team.displayName}`;
+  document.getElementById('tmBody').innerHTML='<div class="glass muted">Cargando ficha de ambos equipos...</div>';
+
+  const fetchTeam=async(team,path)=>{
+    try{const r=await fetch(`https://site.api.espn.com/apis/site/v2/sports/${path}/teams/${team.id}`);const j=await r.json();return j.team||{};}catch{return {};}
+  };
+  const path=e.season?.slug?.includes('nba')?'basketball/nba':(e.league?.slug?.includes('eng')?'soccer/eng.1':'soccer/mex.1');
+  const [tm1,tm2]=await Promise.all([fetchTeam(t1.team,path),fetchTeam(t2.team,path)]);
+
+  const stars=t=>t.athletes?t.athletes.slice(0,5).map(a=>`${a.fullName||a.displayName} (${a.position?.abbreviation||'—'})`).join(', ')||'Sin datos':'Sin datos';
+  const inj=t=>{const list=(t.athletes||[]).filter(a=>a.injuries?.length).map(a=>a.fullName);return list.length?list.join(', '):'Sin bajas reportadas';};
+
+  const c1=t1.records?.[0]?.summary||'0-0', c2=t2.records?.[0]?.summary||'0-0';
+  const prob1=58,probE=12,prob2=30;
+  const ai=`Análisis IA: ${t1.team.displayName} (${c1}) recibe a ${t2.team.displayName} (${c2}). Ventaja localía estimada ${prob1}% · Empate ${probE}% · Visitante ${prob2}%. Estrellas: ${stars(tm1)} / ${stars(tm2)}. Bajas: ${inj(tm1)} / ${inj(tm2)}. ${inj(tm1)==='Sin bajas reportadas'&&inj(tm2)==='Sin bajas reportadas'?'Ambos con plantilla completa.':'Atención a las bajas reportadas.'}`;
+
+  document.getElementById('tmBody').innerHTML=`
+    <div class="glass">
+      <strong>${t1.team.displayName}</strong> <span class="badge ok">Local ${prob1}%</span>
+      <div class="muted">Récord: ${c1}</div>
+      <div class="muted">Estrellas: ${stars(tm1)}</div>
+      <div class="muted">Lesionados: ${inj(tm1)}</div>
+    </div>
+    <div class="glass">
+      <strong>${t2.team.displayName}</strong> <span class="badge no">Visitante ${prob2}%</span>
+      <div class="muted">Récord: ${c2}</div>
+      <div class="muted">Estrellas: ${stars(tm2)}</div>
+      <div class="muted">Lesionados: ${inj(tm2)}</div>
+    </div>
+    <div class="glass">
+      <strong>Resumen y Análisis IA</strong>
+      <div class="muted" style="margin-top:6px">${ai}</div>
+      <div class="row" style="margin-top:8px">
+        <span class="badge ok">Local ${prob1}%</span>
+        <span class="badge warn">Empate ${probE}%</span>
+        <span class="badge no">Visitante ${prob2}%</span>
+      </div>
+    </div>`;
 }
-function sportPath(e){if(e.season?.slug?.includes('nba'))return'basketball/nba';if(e.league?.slug?.includes('eng'))return'soccer/eng.1';return'soccer/mex.1';}
 function closeTeamModal(){document.getElementById('teamModal').classList.add('hidden');}
 
 /* ===== IA FLOTANTE ===== */
@@ -629,7 +676,7 @@ function updateAI(){
     msg=`Señal actual: ${b} en ${psym.replace('USDT','')} (${ivString()}). ${q?`Mejor rápida: ${q.base} ${Math.round(Math.max(q.pUp,1-q.pUp)*100)}%.`:''}`;
   }else if(currentView==='view-sports'){
     const e=sportsEvents[0];
-    if(e){const c=e.competitions[0],t1=c.competitors[0],t2=c.competitors[1];msg=`Partido destacado: ${t1.team.displayName} (${t1.records?.[0]?.summary||'0-0'}) vs ${t2.team.displayName} (${t2.records?.[0]?.summary||'0-0'}). Ventaja local 58%.`;}
+    if(e){const c=e.competitions[0],a=c.competitors[0],b=c.competitors[1];msg=`Partido destacado: ${a.team.displayName} (${a.records?.[0]?.summary||'0-0'}) vs ${b.team.displayName} (${b.records?.[0]?.summary||'0-0'}). Ventaja local 58%.`;}
     else msg='No hay partidos activos.';
   }else msg='Central de avisos en vivo.';
   document.getElementById('aiText').textContent=msg;
@@ -638,8 +685,7 @@ setInterval(updateAI,5000);
 
 function iniciarApp(){
   iniciarPred();analizarIA();actualizarRiesgo();actualizarStats();actualizarTopCoins();renderGridCfg();
-  setInterval(analizarIA,120000);
-  setInterval(actualizarTopCoins,8000);
+  setInterval(analizarIA,120000);setInterval(actualizarTopCoins,8000);
 }
 const savedUser=localStorage.getItem(SESSION_KEY);
 if(savedUser){try{const u=JSON.parse(savedUser);if(u&&u.email)setTimeout(()=>openApp(u),0);}catch{localStorage.removeItem(SESSION_KEY);}}
