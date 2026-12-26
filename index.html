@@ -49,7 +49,7 @@ canvas{width:100%;border-radius:14px;background:#080c13;border:1px solid var(--b
 #aiFab{position:fixed;right:14px;bottom:96px;z-index:40;width:58px;height:58px;border-radius:50%;background:linear-gradient(135deg,#3b82f6,#8b5cf6);border:1px solid rgba(255,255,255,.4);display:flex;align-items:center;justify-content:center;font-size:24px;box-shadow:0 12px 28px rgba(59,130,246,.55);cursor:pointer}
 #aiTimer{position:fixed;right:14px;bottom:160px;z-index:40;width:58px;height:58px;border-radius:50%;background:rgba(7,11,20,.92);border:2px solid #60a5fa;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:9px;font-weight:800;color:#93c5fd;box-shadow:0 8px 20px rgba(0,0,0,.5)}
 #aiTimer .t{font-size:12px;color:#fff}
-#scalpPill{position:fixed;right:14px;bottom:224px;z-index:40;padding:8px 12px;border-radius:999px;font-weight:800;font-size:11.5px;border:1px solid var(--border);background:rgba(7,11,20,.92);box-shadow:0 8px 20px rgba(0,0,0,.5);display:none;align-items:center;gap:4px;cursor:pointer}
+#scalpPill{position:fixed;right:14px;bottom:224px;z-index:40;padding:8px 14px;border-radius:999px;font-weight:800;font-size:12px;border:2px solid var(--border);background:rgba(7,11,20,.95);box-shadow:0 8px 22px rgba(0,0,0,.55);display:none;align-items:center;gap:4px;cursor:pointer}
 .scalp-pill.ok{border-color:#22c55e;color:#86efac}
 .scalp-pill.dn{border-color:#ef4444;color:#fca5a5}
 #aiPanel{position:fixed;left:12px;right:12px;bottom:166px;z-index:41;background:rgba(10,16,28,.97);border:1px solid rgba(96,165,250,.55);border-radius:18px;padding:14px;display:none;max-height:52vh;overflow:auto;box-shadow:0 14px 40px rgba(0,0,0,.6)}
@@ -399,7 +399,7 @@ canvas{width:100%;border-radius:14px;background:#080c13;border:1px solid var(--b
 
 <script>
 const ADMIN_EMAIL="ricardo.vargas1@hotmail.com", ADMIN_PASS="24719256";
-const USERS_KEY='tlg_users_v1', SESSION_KEY='tlg_session_v1', HISTORY_KEY='tlg_signal_history_v11', ACTIVE_BOTS_KEY='tlg_active_bots_v1', LAST_VIEW_KEY='tlg_last_view', GRID_HIST_KEY='tlg_grid_history_v2', DAY_HISTORY_KEY='tlg_day_history_v1', DAY_DATE_KEY='tlg_day_date';
+const USERS_KEY='tlg_users_v1', SESSION_KEY='tlg_session_v1', HISTORY_KEY='tlg_signal_history_v12', ACTIVE_BOTS_KEY='tlg_active_bots_v1', LAST_VIEW_KEY='tlg_last_view', GRID_HIST_KEY='tlg_grid_history_v2', DAY_HISTORY_KEY='tlg_day_history_v1', DAY_DATE_KEY='tlg_day_date';
 let currentUser=null,signalHistory=[],gridHistory=[],dayHistory=[];
 try{signalHistory=JSON.parse(localStorage.getItem(HISTORY_KEY)||'[]');}catch{}
 try{gridHistory=JSON.parse(localStorage.getItem(GRID_HIST_KEY)||'[]');}catch{}
@@ -424,6 +424,7 @@ function showView(id){
   updateAI();
   updateAiTimerLabel();
   computeScalpAndRender();
+  actualizarTopCoins();
 }
 
 const SPOT="https://api.binance.com/api/v3", PROXY="https://api.allorigins.win/raw?url=";
@@ -438,17 +439,25 @@ function alertWindowSec(W){if(W<=1)return[.3,.8];if(W<=60)return[15,40];if(W<=30
 function effectiveWindow(W,early){if(!early)return alertWindowSec(W);if(W<=300)return[240,300];if(W<=900)return[420,540];if(W<=3600)return[1500,1800];if(W<=14400)return[3600,5400];return[21600,28800];}
 function earlyWindowSec(W){if(W<=300)return[150,240];if(W<=900)return[360,540];if(W<=3600)return[1200,1800];return[28800,43200];}
 
+function activeTf(){
+  if(currentView==='view-15m')return '15m';
+  if(currentView==='view-1h')return '1h';
+  if(currentView==='view-1d')return '1d';
+  return ivString();
+}
+function activeWinSec(){
+  const tf=activeTf();
+  if(tf==='15m')return 900;
+  if(tf==='1h')return 3600;
+  if(tf==='1d')return 86400;
+  return winSec();
+}
 function updateAiTimerLabel(){
   const lbl=document.getElementById('aiTimerLbl');if(!lbl)return;
-  if(currentView==='view-15m')lbl.textContent='15m';
-  else if(currentView==='view-1h')lbl.textContent='1h';
-  else if(currentView==='view-1d')lbl.textContent='1d';
-  else lbl.textContent=ivString();
+  lbl.textContent=activeTf();
 }
 setInterval(()=>{
-  let W=winSec();
-  if(currentView==='view-15m')W=900;else if(currentView==='view-1h')W=3600;else if(currentView==='view-1d')W=86400;
-  const left=Math.max(0,W-Math.floor(Date.now()/1000)%W);
+  const W=activeWinSec(),left=Math.max(0,W-Math.floor(Date.now()/1000)%W);
   const mm=String(Math.floor(left/60)).padStart(2,'0'),ss=String(left%60).padStart(2,'0');
   document.getElementById('roundTimer').textContent=`Cierra en: ${mm}:${ss}`;
   document.getElementById('aiTimerTxt').textContent=`${mm}:${ss}`;
@@ -468,9 +477,20 @@ document.getElementById('btnLogoutTop').addEventListener('click',logout);
 document.getElementById('btnLogout').addEventListener('click',logout);
 
 function goCoin(sym){document.getElementById('ps').value=sym;showView('view-signals');cambiarPred();window.scrollTo({top:0,behavior:'smooth'});}
+
+/* ===== TOP COINS SEGÚN TEMPORALIDAD ACTIVA ===== */
 async function actualizarTopCoins(){
+  const iv=activeTf(),q=iv==='1s'?'1m':iv;
   for(const [sym,key] of [["BTCUSDT","BTC"],["ETHUSDT","ETH"],["BNBUSDT","BNB"]]){
-    try{const iv=document.getElementById('ivs').value,q=iv==='1s'?'1m':iv;const k=await apiSpot("/klines?symbol="+sym+"&interval="+q+"&limit=1");const open=+k[0][1],last=+k[0][4],diff=last-open;document.getElementById('p'+key).textContent='$'+last.toFixed(2);const dEl=document.getElementById('d'+key);dEl.textContent=(diff>=0?'+':'−')+'$'+Math.abs(diff).toFixed(2);dEl.style.color=diff>=0?'#86efac':'#fca5a5';document.getElementById('i'+key).textContent='Inicio $'+open.toFixed(2);}catch{}
+    try{
+      const k=await apiSpot("/klines?symbol="+sym+"&interval="+q+"&limit=1");
+      const open=+k[0][1],last=+k[0][4],diff=last-open;
+      document.getElementById('p'+key).textContent='$'+last.toFixed(2);
+      const dEl=document.getElementById('d'+key);
+      dEl.textContent=(diff>=0?'+':'−')+'$'+Math.abs(diff).toFixed(2);
+      dEl.style.color=diff>=0?'#86efac':'#fca5a5';
+      document.getElementById('i'+key).textContent=`Inicio ${q} $`+open.toFixed(2);
+    }catch{}
   }
 }
 setInterval(actualizarTopCoins,8000);
@@ -517,7 +537,7 @@ function calcATR(k,period=14){
 }
 
 /* ===== GRID DE CONTRATOS: RECOMENDACIÓN INTELIGENTE ===== */
-const FEE_RT=0.0004; // 0.04% ida y vuelta (0.02% cada lado)
+const FEE_RT=0.0004;
 function gridRecommendation(k,sym,cap,lev,slPct,tpPct,h){
   const ind=calcIndicators(k);
   const atr=calcATR(k,14);
@@ -553,15 +573,15 @@ function gridRecommendation(k,sym,cap,lev,slPct,tpPct,h){
   if(!levOk){warning+=' · ⚠️ Baja el apalancamiento a '+maxLev+'x máximo';warnColor='#fca5a5';}
   const cyclesPerPeriod=6;
   const expectedGainPeriod=netPerGrid*cyclesPerPeriod;
-  const slPrice=dir==='SHORT'?minP*(1-slPct/100):minP*(1-slPct/100);
-  const tpPrice=dir==='LONG'?maxP*(1+tpPct/100):maxP*(1-tpPct/100);
+  const slPrice=minP*(1-slPct/100);
+  const tpPrice=maxP*(1+tpPct/100);
   const expectedLoss=cap*slPct/100;
   return {regime,dir,atr,atrPct,minP,maxP,rangePct,grids,stepPct,perOrder,netPerGrid,viable,levOk,maxLev,warning,warnColor,recommended,expectedGainPeriod,expectedLoss,ind,last,slPrice,tpPrice};
 }
 
 /* ===== GRÁFICA 5M ===== */
 let pw=null,pk=[],psym="BTCUSDT",viewStart=0,viewEnd=40,isDragging=false,dragX=0,pinchDist=0,initRange=40,wsRetry=null;
-function cambiarPred(){psym=document.getElementById('ps').value;pk=[];document.getElementById('hdrPair').textContent=psym.replace("USDT","/USDT");document.getElementById('tfLabel').textContent=ivString();iniciarPred();analizarIA();computeScalpAndRender();updateAiTimerLabel();}
+function cambiarPred(){psym=document.getElementById('ps').value;pk=[];document.getElementById('hdrPair').textContent=psym.replace("USDT","/USDT");document.getElementById('tfLabel').textContent=ivString();iniciarPred();analizarIA();computeScalpAndRender();updateAiTimerLabel();actualizarTopCoins();}
 async function cargarVelas(){const iv=ivString(),q=iv==='1s'?'1m':iv;pk=(await apiSpot("/klines?symbol="+psym+"&interval="+q+"&limit=120")).map(x=>[+x[0],+x[1],+x[4],+x[2],+x[3],+x[5]]);if(!window.__userZoom){viewEnd=pk.length;viewStart=Math.max(0,viewEnd-40);}}
 function conectarWS(){try{pw&&pw.close()}catch{}const w2=new WebSocket("wss://stream.binance.com:9443/ws/"+psym.toLowerCase()+"@kline_"+ivString());pw=w2;w2.onopen=()=>{const el=document.getElementById('liveStatus');el.textContent='🟢 En vivo · Binance Spot';el.style.color='#86efac';};w2.onmessage=e=>{const d=JSON.parse(e.data).k,r=[d.t,+d.o,+d.c,+d.h,+d.l,+d.v];if(pk.length&&pk[pk.length-1][0]===d.t)pk[pk.length-1]=r;else{pk.push(r);if(pk.length>120)pk.shift();}dibujarVelas();evaluarSenal();resolverPendientes();};w2.onclose=()=>{const el=document.getElementById('liveStatus');el.textContent='🟠 Reconectando...';el.style.color='#fcd34d';clearTimeout(wsRetry);wsRetry=setTimeout(iniciarPred,3000);};w2.onerror=()=>{try{w2.close()}catch{}};}
 async function iniciarPred(){try{await cargarVelas();conectarWS();dibujarVelas();evaluarSenal();if(!window.__pollPred)window.__pollPred=setInterval(async()=>{if(!pw||pw.readyState!==1){try{await cargarVelas();dibujarVelas();evaluarSenal();}catch{}}},5000);}catch{}}
@@ -825,7 +845,7 @@ async function reloadTfView(iv){
     updateTfPrice(iv);drawTfView(iv);evalTfSignal(iv);resolverPendientesTf(iv);
   };
   ws.onerror=()=>{try{ws.close()}catch{}};
-  evalTfSignal(iv);computeScalpAndRender();updateAiTimerLabel();
+  evalTfSignal(iv);computeScalpAndRender();updateAiTimerLabel();actualizarTopCoins();
 }
 function updateTfPrice(iv){
   const id=iv==='15m'?'s15':iv==='1h'?'s1h':'s1d';
@@ -864,7 +884,7 @@ function evalTfSignal(iv){
       notifyWithChart(`Señal ${dir} en ${st.sym.replace('USDT','')} ${iv} (${conf}%)`,st.sym);
       updateTfStats(iv);
     }
-    if((iv==='1h'||iv==='1d')&&conf>=80&&left>W*0.72&&ind.volRel>=0.9&&!ind.tense){
+    if((iv==='1h'||iv==='1d')&&conf>=65&&left>W*0.5&&ind.volRel>=0.5&&!ind.tense){
       const earlyKey='early-'+iv+'-'+c[0];
       if(!st[earlyKey]){
         st[earlyKey]=true;
@@ -1141,33 +1161,36 @@ function getActiveSym(){
 async function computeScalpAndRender(){
   try{
     const sym=getActiveSym();
-    const k=await apiSpot("/klines?symbol="+sym+"&interval=5m&limit=30");
+    const tf=activeTf();
+    const iv=tf==='15m'?'15m':tf==='1h'?'1h':tf==='1d'?'1d':'5m';
+    const k=await apiSpot("/klines?symbol="+sym+"&interval="+iv+"&limit=30");
     const ind=calcIndicators(k);
     const c=k[k.length-1],open=+c[1],last=+c[4],diff=last-open;
     const ds=[];for(let i=1;i<k.length-1;i++)ds.push(+k[i][4]-+k[i-1][4]);
     const s=Math.sqrt(ds.reduce((a,v)=>a+v*v,0)/Math.max(1,ds.length))||1;
-    const W=300,left=Math.max(1,W-Math.floor(Date.now()/1000)%W);
+    const W=iv==='15m'?900:iv==='1h'?3600:iv==='1d'?86400:300;
+    const left=Math.max(1,W-Math.floor(Date.now()/1000)%W);
     const pUp=Math.min(.99,Math.max(.01,Phi(diff/(s*Math.sqrt(left/W)))));
     const conf=Math.round(Math.max(pUp,1-pUp)*100);
     const dir=pUp>=.5?'SUBIR':'BAJAR';
-    const strong=conf>=70&&ind.volRel>=0.8&&!ind.tense&&ind.adx>=18;
-    scalpSignal={dir,conf,strong,sym,left};
+    const strong=conf>=65&&!ind.tense&&ind.volRel>=0.4;
+    scalpSignal={dir,conf,strong,sym,tf:iv,left};
     const el=document.getElementById('scalpPill');
     if(el){
       if(!strong){el.style.display='none';}
       else{
         el.style.display='flex';
-        el.textContent=`⚡ ${dir} ${conf}% · ${sym.replace('USDT','')}`;
+        el.textContent=`⚡ ${dir} ${conf}% · ${sym.replace('USDT','')} ${iv}`;
         el.className='scalp-pill '+(dir==='SUBIR'?'ok':'dn');
       }
     }
     if(strong){
-      const key=sym+'-'+dir+'-'+Math.floor(Date.now()/300000);
-      if(key!==lastScalpKey){lastScalpKey=key;speak(`Scalp ${dir} en ${sym.replace('USDT','')}, ${conf} por ciento`);}
+      const key=sym+'-'+dir+'-'+iv+'-'+Math.floor(Date.now()/(W*1000));
+      if(key!==lastScalpKey){lastScalpKey=key;speak(`Scalp ${dir} en ${sym.replace('USDT','')} ${iv}, ${conf} por ciento`);}
     }
   }catch{}
 }
-function speakScalp(){if(!scalpSignal)return;speak(`Scalp ${scalpSignal.dir} en ${scalpSignal.sym.replace('USDT','')}, ${scalpSignal.conf} por ciento, quedan ${scalpSignal.left} segundos`);}
+function speakScalp(){if(!scalpSignal)return;speak(`Scalp ${scalpSignal.dir} en ${scalpSignal.sym.replace('USDT','')} ${scalpSignal.tf}, ${scalpSignal.conf} por ciento, quedan ${scalpSignal.left} segundos`);}
 setInterval(computeScalpAndRender,5000);
 
 /* ===== RESET DIARIO 24:00 ===== */
