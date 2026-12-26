@@ -14,9 +14,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
-
 import androidx.core.app.NotificationCompat;
-
 import java.util.Locale;
 
 public class MainActivity extends Activity {
@@ -42,7 +40,6 @@ public class MainActivity extends Activity {
         web.setWebChromeClient(new WebChromeClient());
         web.addJavascriptInterface(new Bridge(), "Android");
 
-        // Inicializar TTS voz de mujer
         tts = new TextToSpeech(this, status -> {
             if (status == TextToSpeech.SUCCESS) {
                 tts.setLanguage(new Locale("es", "ES"));
@@ -63,34 +60,19 @@ public class MainActivity extends Activity {
     }
 
     class Bridge {
-        @JavascriptInterface
-        public void alert(String t, String m) {
-            runOnUiThread(() -> Toast.makeText(MainActivity.this, m, Toast.LENGTH_LONG).show());
-        }
-
-        @JavascriptInterface
-        public void say(String m) {
-            if (tts != null) {
-                runOnUiThread(() -> tts.speak(m, TextToSpeech.QUEUE_FLUSH, null, "tlg"));
-            }
-        }
-
-        @JavascriptInterface
-        public void status(String t, String m) {
+        @JavascriptInterface public void alert(String t, String m) { runOnUiThread(() -> Toast.makeText(MainActivity.this, m, Toast.LENGTH_LONG).show()); }
+        @JavascriptInterface public void say(String m) { if (tts != null) runOnUiThread(() -> tts.speak(m, TextToSpeech.QUEUE_FLUSH, null, "tlg")); }
+        @JavascriptInterface public void status(String t, String m) {
             runOnUiThread(() -> {
                 NotificationCompat.Builder b = new NotificationCompat.Builder(MainActivity.this, "tlg_live")
                         .setSmallIcon(android.R.drawable.ic_dialog_info)
-                        .setContentTitle(t)
-                        .setContentText(m)
-                        .setPriority(NotificationCompat.PRIORITY_HIGH)
-                        .setAutoCancel(true);
+                        .setContentTitle(t).setContentText(m)
+                        .setPriority(NotificationCompat.PRIORITY_HIGH).setAutoCancel(true);
                 NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
                 if (nm != null) nm.notify((int) System.currentTimeMillis(), b.build());
             });
         }
-
-        @JavascriptInterface
-        public void minimize() { runOnUiThread(() -> moveTaskToBack(true)); }
+        @JavascriptInterface public void minimize() { runOnUiThread(() -> moveTaskToBack(true)); }
         @JavascriptInterface public void pip(boolean on) {}
         @JavascriptInterface public void mic(boolean on) {}
         @JavascriptInterface public void listen() {}
