@@ -1364,5 +1364,85 @@ function iniciarApp(){resumeBots();iniciarPred();analizarIA();actualizarRiesgo()
 const savedUser=localStorage.getItem(SESSION_KEY);
 if(savedUser){try{const u=JSON.parse(savedUser);if(u&&u.email)setTimeout(()=>openApp(u),0);}catch{localStorage.removeItem(SESSION_KEY);}}
 </script>
+<script>
+/* ===== Velas IA: cierre de la actual + siguiente (estimación) ===== */
+const NEXT_KEY='tlg_nextpred_v1';
+let nextLog={};
+try{nextLog=JSON.parse(localStorage.getItem(NEXT_KEY)||'{}')||{};}catch{}
+// k = [tiempo, apertura, cierre, máximo, mínimo, volumen]
+function predictCandles(k,W){
+  if(k.length<30)return null;
+  const c=k[k.length-1],closed=k.slice(-31,-1),cl=k.slice(-60).map(v=>v[2]);
+  const atr=closed.slice(-14).reduce((a,v)=>a+v[3]-v[4],0)/14||c[2]*0.0005;
+  const ema=p=>cl.reduce((e,v)=>v*2/(p+1)+e*(1-2/(p+1)),cl[0]);
+  let up=0,dn=0;for(let i=cl.length-14;i<cl.length;i++){const d=cl[i]-cl[i-1];if(d>0)up+=d;else dn-=d;}
+  const rsi=up+dn?100*up/(up+dn):50;
+  const clamp=v=>Math.max(-1,Math.min(1,v));
+  const trend=clamp((ema(7)-ema(25))/atr);
+  const push=clamp((c[2]-c[1])/atr);
+  const vol=closed.slice(-10).reduce((a,v)=>a+(v[2]>=v[1]?v[5]:-v[5]),0)/(closed.slice(-10).reduce((a,v)=>a+v[5],0)||1);
+  const revert=rsi>70?-(rsi-70)/30:rsi<30?(30-rsi)/30:0;
+  const bias=clamp(trend*0.35+push*0.3+vol*0.2+revert*0.5);
+  const left=Math.max(0,W-Math.floor(Date.now()/1000)%W),f=Math.sqrt(left/W);
+  const est=c[2]+bias*atr*0.45*f;
+  const now={o:c[1],c:est,h:Math.max(c[3],c[2],est)+atr*0.25*f,l:Math.min(c[4],c[2],est)-atr*0.25*f};
+  const nc=est+bias*atr*0.35;
+  const next={o:est,c:nc,h:Math.max(est,nc)+atr*0.4,l:Math.min(est,nc)-atr*0.4};
+  return {now,next,bias,atr,left};
+}
+const usd=v=>(v>=0?'+':'−')+'$'+Math.abs(v).toFixed(Math.abs(v)<1?5:2);
+function updateNextPanel(p,W){
+  const el=document.getElementById('nextPanel');if(!el)return;
+  const c=pk[pk.length-1],id=psym+'_'+ivString(),log=nextLog[id]=nextLog[id]||[];
+  const nextT=c[0]+W*1000;let changed=false;
+  // se guarda la predicción en los últimos 30s y luego se compara con la vela real
+  if(p.left<=30&&p.left>=2&&p.left<W&&!log.some(r=>r.t===nextT)){log.push({t:nextT,up:p.next.c>=p.next.o});if(log.length>100)log.shift();changed=true;}
+  log.forEach(r=>{if(r.ok!==undefined)return;const i=pk.findIndex(v=>v[0]===r.t);if(i<0||i===pk.length-1)return;r.ok=(pk[i][2]>=pk[i][1])===r.up;changed=true;});
+  if(changed){try{localStorage.setItem(NEXT_KEY,JSON.stringify(nextLog));}catch{}}
+  const done=log.filter(r=>r.ok!==undefined),ok=done.filter(r=>r.ok).length;
+  const col=v=>v>=0?'#86efac':'#fca5a5',d=p.next.c-p.next.o;
+  el.innerHTML=`<div>Vela actual ahora: <b style="color:${col(c[2]-c[1])}">${usd(c[2]-c[1])}</b></div>
+  <div>Cierre estimado: <b style="color:${col(p.now.c-p.now.o)}">${usd(p.now.c-p.now.o)}</b></div>
+  <div>Siguiente vela: <b style="color:${col(d)}">${Math.abs(p.bias)<0.15?'sin dirección clara':(d>=0?'sube ':'baja ')+usd(d)}</b></div>
+  <div class="muted">Aciertos reales de "siguiente": ${done.length?ok+' de '+done.length+' ('+Math.round(ok/done.length*100)+'%)':'aún sin datos'}</div>`;
+}
+function drawGhost(x,X,v,cw,Y,color,label){
+  x.save();x.setLineDash([3,2]);x.strokeStyle=color;x.fillStyle=color+'66';x.lineWidth=1.6;x.shadowColor=color;x.shadowBlur=10;
+  x.beginPath();x.moveTo(X,Y(v.h));x.lineTo(X,Y(v.l));x.stroke();
+  const w=Math.max(4,cw*.8),top=Y(Math.max(v.o,v.c)),h=Math.max(2,Math.abs(Y(v.o)-Y(v.c)));
+  x.fillRect(X-w/2,top,w,h);x.strokeRect(X-w/2,top,w,h);
+  x.setLineDash([]);x.shadowBlur=0;x.fillStyle=color;x.font='bold 9px system-ui';x.textAlign='center';
+  x.fillText(label,X,Math.max(10,Y(v.h)-4));x.restore();
+}
+dibujarVelas=function(){
+  const cv=document.getElementById('pc');if(!cv||pk.length<30)return;
+  const d=devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;if(W<50)return;cv.width=W*d;cv.height=H*d;
+  const x=cv.getContext('2d');x.scale(d,d);
+  const slice=pk.slice(viewStart,viewEnd),n=slice.length;if(!n)return;
+  const pred=viewEnd>=pk.length?predictCandles(pk,winSec()):null;
+  const padL=56,padB=24,padR=10,padT=14,plotW=W-padL-padR,plotH=H-padT-padB,cw=plotW/(n+5);
+  let hi=Math.max(...slice.map(v=>v[3])),lo=Math.min(...slice.map(v=>v[4]));
+  if(pred){hi=Math.max(hi,pred.now.h,pred.next.h);lo=Math.min(lo,pred.now.l,pred.next.l);}
+  const pd=(hi-lo)*.1||0.001;hi+=pd;lo-=pd;
+  const Y=p=>padT+plotH-(p-lo)/(hi-lo)*plotH;
+  x.fillStyle='rgba(0,0,0,.45)';x.fillRect(padL+n*cw,padT,plotW-n*cw,plotH);
+  x.strokeStyle='rgba(255,255,255,.06)';x.font='10px system-ui';x.fillStyle='#7e8fa6';
+  for(let i=0;i<=4;i++){const p=lo+(hi-lo)*i/4,y=Y(p);x.beginPath();x.moveTo(padL,y);x.lineTo(W-padR,y);x.stroke();x.fillText(p.toFixed(p>100?1:p>1?4:8),3,y+3);}
+  for(let i=0;i<=4;i++){const idx=Math.floor(i*(n-1)/4),t=new Date(slice[idx][0]);x.fillText(ivString()==='1d'?t.getDate()+'/'+(t.getMonth()+1):t.toTimeString().slice(0,5),padL+(idx+.5)*cw-14,H-6);}
+  const ma=(per,col)=>{x.strokeStyle=col;x.lineWidth=1.1;x.beginPath();let go=false;for(let i=Math.max(viewStart,per-1);i<Math.min(viewEnd,pk.length);i++){let s=0;for(let j=i-per+1;j<=i;j++)s+=pk[j][2];const X=padL+(i-viewStart+.5)*cw,y=Y(s/per);go?x.lineTo(X,y):x.moveTo(X,y);go=true;}x.stroke();};
+  ma(7,'#facc15');ma(25,'#c084fc');
+  slice.forEach((v,i)=>{const X=padL+(i+.5)*cw,col=v[2]>=v[1]?'#22c55e':'#ef4444';x.strokeStyle=x.fillStyle=col;x.lineWidth=1;x.beginPath();x.moveTo(X,Y(v[3]));x.lineTo(X,Y(v[4]));x.stroke();x.fillRect(X-cw*.32,Y(Math.max(v[1],v[2])),cw*.64,Math.max(1,Math.abs(Y(v[1])-Y(v[2]))));});
+  signalHistory.filter(e=>e.sym===psym&&e.iv==='5m'&&new Date(e.t).toDateString()===new Date().toDateString()).forEach(e=>{const i=pk.findIndex(v=>v[0]===e.candleStart);if(i<viewStart||i>=viewEnd)return;const X=padL+(i-viewStart+.5)*cw;x.fillStyle=e.status==='win'?'#22c55e':e.status==='lose'?'#ef4444':'#f5b84a';x.beginPath();x.moveTo(X,Y(e.open)-10);x.lineTo(X-5,Y(e.open)-18);x.lineTo(X+5,Y(e.open)-18);x.fill();});
+  let el=document.getElementById('nextPanel');
+  if(!el){el=document.createElement('div');el.id='nextPanel';el.className='verdict-box';el.style.cssText='font-size:12.5px;line-height:1.7';cv.after(el);}
+  if(pred){
+    drawGhost(x,padL+(n+.9)*cw,pred.now,cw,Y,pred.now.c>=pred.now.o?'#f59e0b':'#fb7185','YA');
+    drawGhost(x,padL+(n+3.7)*cw,pred.next,cw,Y,pred.next.c>=pred.next.o?'#22d3ee':'#e879f9','SIG.');
+    updateNextPanel(pred,winSec());
+  }
+  drawMicroOnCanvas(cv,pk,psym,winSec(),viewStart,viewEnd);
+};
+dibujarVelas();
+</script>
 </body>
 </html>
