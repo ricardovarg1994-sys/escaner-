@@ -35,7 +35,9 @@ jobs:
           mkdir -p app/src/main/res/mipmap-xhdpi
           mkdir -p app/src/main/res/mipmap-xxhdpi
           mkdir -p app/src/main/res/mipmap-xxxhdpi
-          if [ -f icon.png ]; then
+          if [ -f app/src/main/res/mipmap-mdpi/ic_launcher.png ]; then
+            echo "Usando iconos mipmap pre-generados."
+          elif [ -f icon.png ]; then
             for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do cp icon.png app/src/main/res/mipmap-$d/ic_launcher.png; done
           else
             printf '\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\nIDATx\x9cc\x00\x01\x00\x00\x05\x00\x01\r\n-\xb4\x00\x00\x00\x00IEND\xaeB`\x82' > app/src/main/res/mipmap-mdpi/ic_launcher.png

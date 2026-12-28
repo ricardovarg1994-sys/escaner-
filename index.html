@@ -6,6 +6,8 @@
 <meta name="theme-color" content="#070b14">
 <title>Trading Liquid Glass Pro</title>
 <link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
 <style>
 :root{--bg:#070b14;--glass:rgba(255,255,255,.08);--border:rgba(255,255,255,.16);--text:#f3f6fc;--muted:#8d9bb0;--ok:#22c55e;--warn:#f59e0b;--no:#ef4444;--accent:#3b82f6}
 *{box-sizing:border-box;font-family:system-ui,-apple-system,sans-serif;-webkit-tap-highlight-color:transparent}
@@ -87,15 +89,15 @@ canvas{width:100%;border-radius:14px;background:#080c13;border:1px solid var(--b
 <section id="auth-screen" class="glass" style="max-width:390px;margin:36px auto">
   <h2 style="margin:0 0 4px;">Trading Liquid Glass Pro</h2>
   <p class="muted" style="margin:0 0 12px;">Prueba como administrador o en modo Demo.</p>
-  <button class="green" style="width:100%;margin-bottom:8px" onclick="entrarAdminDirecto()">🚀 Entrar como Administrador</button>
+  <button class="green" style="width:100%;margin-bottom:8px" onclick="entrarAdminDirecto()">🔑 Administrador (Ricardo1)</button>
   <button class="primary" style="width:100%;margin-bottom:12px" onclick="entrarDemo()">🧪 Entrar en modo Demo</button>
   <div class="row" style="margin-bottom:10px">
     <button id="tabLogin" class="active" style="flex:1" onclick="setAuthMode('login')">Iniciar sesión</button>
     <button id="tabRegister" style="flex:1" onclick="setAuthMode('register')">Solicitar cuenta</button>
   </div>
   <form id="loginForm" class="col">
-    <input id="loginEmail" type="email" placeholder="Correo electrónico" required>
-    <input id="loginPass" type="password" placeholder="Contraseña" required>
+    <input id="loginEmail" type="text" placeholder="Usuario o correo (ej. Ricardo1)" autocapitalize="none" autocomplete="username" required>
+    <input id="loginPass" type="password" placeholder="Contraseña" autocomplete="current-password" required>
     <p id="loginError" class="muted" style="color:#fca5a5"></p>
     <button type="submit" class="primary">Entrar</button>
   </form>
@@ -481,7 +483,7 @@ canvas{width:100%;border-radius:14px;background:#080c13;border:1px solid var(--b
 </div>
 
 <script>
-const ADMIN_EMAIL="ricardo.vargas1@hotmail.com", ADMIN_PASS="24719256";
+const ADMIN_USER="ricardo1", ADMIN_EMAIL="ricardo.vargas1@hotmail.com", ADMIN_PASS="24719256";
 const USERS_KEY='tlg_users_v1', SESSION_KEY='tlg_session_v1', HISTORY_KEY='tlg_signal_history_v14', ACTIVE_BOTS_KEY='tlg_active_bots_v1', LAST_VIEW_KEY='tlg_last_view', GRID_HIST_KEY='tlg_grid_history_v2', DAY_HISTORY_KEY='tlg_day_history_v1', DAY_DATE_KEY='tlg_day_date';
 let currentUser=null,signalHistory=[],gridHistory=[],dayHistory=[];
 try{signalHistory=JSON.parse(localStorage.getItem(HISTORY_KEY)||'[]');}catch{}
@@ -490,7 +492,13 @@ try{dayHistory=JSON.parse(localStorage.getItem(DAY_HISTORY_KEY)||'[]');}catch{}
 
 const getUsers=()=>{try{return JSON.parse(localStorage.getItem(USERS_KEY)||'{}');}catch{return{};}};
 const saveUsers=u=>localStorage.setItem(USERS_KEY,JSON.stringify(u));
-(function ensureAdmin(){const u=getUsers();if(!u[ADMIN_EMAIL]){u[ADMIN_EMAIL]={name:'Ricardo',last:'Vargas',email:ADMIN_EMAIL,pass:ADMIN_PASS,plan:'Admin',status:'active',demo:false};saveUsers(u);}})();
+(function ensureAdmin(){
+  const u=getUsers();
+  const adm={name:'Ricardo1',last:'',email:'Ricardo1',pass:ADMIN_PASS,plan:'Admin',status:'active',demo:false};
+  u[ADMIN_USER]=adm;
+  if(!u[ADMIN_EMAIL])u[ADMIN_EMAIL]={...adm,email:ADMIN_EMAIL};
+  saveUsers(u);
+})();
 
 const views=['view-signals','view-15m','view-1h','view-1d','view-bot','view-sports','view-alerts'];
 let currentView='view-signals';
@@ -563,10 +571,27 @@ document.getElementById('btnVoice').addEventListener('click',()=>{voiceOn=!voice
 
 function setAuthMode(mode){const isLogin=mode==='login';document.getElementById('tabLogin').classList.toggle('active',isLogin);document.getElementById('tabRegister').classList.toggle('active',!isLogin);document.getElementById('loginForm').classList.toggle('hidden',!isLogin);document.getElementById('registerForm').classList.toggle('hidden',isLogin);}
 function openApp(user){currentUser=user;localStorage.setItem(SESSION_KEY,JSON.stringify(user));document.getElementById('auth-screen').classList.add('hidden');document.getElementById('app-screen').classList.remove('hidden');document.getElementById('accountInfo').textContent=`Usuario: ${user.name} ${user.last||''} (${user.email}) · Plan: ${user.plan}`;iniciarApp();const lv=localStorage.getItem(LAST_VIEW_KEY);if(lv&&views.includes(lv))showView(lv);}
-function entrarAdminDirecto(){openApp({name:'Ricardo',last:'Vargas',email:ADMIN_EMAIL,plan:'Admin',demo:false});}
+function entrarAdminDirecto(){
+  setAuthMode('login');
+  const uEl=document.getElementById('loginEmail'),pEl=document.getElementById('loginPass'),err=document.getElementById('loginError');
+  if(uEl)uEl.value='Ricardo1';
+  if(err)err.textContent='Ingresa la clave de administrador.';
+  if(pEl){pEl.value='';pEl.focus();}
+}
 function entrarDemo(){openApp({name:'Demo',last:'',email:'demo@local',plan:'Demo',demo:true});}
 function logout(){localStorage.removeItem(SESSION_KEY);currentUser=null;document.getElementById('app-screen').classList.add('hidden');document.getElementById('auth-screen').classList.remove('hidden');}
-document.getElementById('loginForm').addEventListener('submit',e=>{e.preventDefault();const email=document.getElementById('loginEmail').value.trim().toLowerCase(),pass=document.getElementById('loginPass').value;const users=getUsers(),u=users[email];if(!u||u.pass!==pass){document.getElementById('loginError').textContent='Correo o clave incorrectos.';return;}openApp(u);});
+document.getElementById('loginForm').addEventListener('submit',e=>{
+  e.preventDefault();
+  const ident=document.getElementById('loginEmail').value.trim().toLowerCase();
+  const pass=document.getElementById('loginPass').value;
+  if((ident===ADMIN_USER||ident===ADMIN_EMAIL)&&pass===ADMIN_PASS){
+    openApp({name:'Ricardo1',last:'',email:'Ricardo1',plan:'Admin',demo:false});
+    return;
+  }
+  const users=getUsers(),u=users[ident];
+  if(!u||u.pass!==pass){document.getElementById('loginError').textContent='Usuario o clave incorrectos.';return;}
+  openApp(u);
+});
 document.getElementById('btnLogoutTop').addEventListener('click',logout);
 document.getElementById('btnLogout').addEventListener('click',logout);
 
