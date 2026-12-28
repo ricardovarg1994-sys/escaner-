@@ -241,10 +241,14 @@ canvas{width:100%;border-radius:14px;background:#080c13;border:1px solid var(--b
 
     <div class="glass">
       <div class="row" style="justify-content:space-between">
-        <strong>📊 Estadísticas por Moneda y Cuota</strong>
+        <strong>📊 Estadísticas por Moneda, Cuota y Hora</strong>
         <button type="button" class="primary" style="padding:4px 9px;font-size:11px" onclick="copiarResumenChat()">📋 Copiar resumen</button>
       </div>
       <div id="breakdownBox" class="muted" style="margin-top:6px">Aún sin entradas cerradas hoy.</div>
+      <div class="row" style="margin-top:8px">
+        <button type="button" class="primary" style="flex:1;padding:6px 10px;font-size:11.5px" onclick="runBacktestUI('5m')">🧪 Prueba histórica (300 velas)</button>
+      </div>
+      <div id="bt5Out" class="muted" style="margin-top:5px;line-height:1.4"></div>
     </div>
 
     <div class="glass">
@@ -317,6 +321,8 @@ canvas{width:100%;border-radius:14px;background:#080c13;border:1px solid var(--b
         <div><span class="muted">Fallos</span><strong id="s15Lose" style="color:#fca5a5">0</strong></div>
       </div>
       <div id="s15History" class="col" style="margin-top:8px"></div>
+      <button type="button" class="primary" style="width:100%;margin-top:8px;padding:6px 10px;font-size:11.5px" onclick="runBacktestUI('15m')">🧪 Prueba histórica 15m (300 velas)</button>
+      <div id="bt15mOut" class="muted" style="margin-top:5px;line-height:1.4"></div>
     </div>
   </section>
 
@@ -351,6 +357,8 @@ canvas{width:100%;border-radius:14px;background:#080c13;border:1px solid var(--b
         <div><span class="muted">Fallos</span><strong id="s1hLose" style="color:#fca5a5">0</strong></div>
       </div>
       <div id="s1hHistory" class="col" style="margin-top:8px"></div>
+      <button type="button" class="primary" style="width:100%;margin-top:8px;padding:6px 10px;font-size:11.5px" onclick="runBacktestUI('1h')">🧪 Prueba histórica 1h (300 velas)</button>
+      <div id="bt1hOut" class="muted" style="margin-top:5px;line-height:1.4"></div>
     </div>
   </section>
 
@@ -385,6 +393,8 @@ canvas{width:100%;border-radius:14px;background:#080c13;border:1px solid var(--b
         <div><span class="muted">Fallos</span><strong id="s1dLose" style="color:#fca5a5">0</strong></div>
       </div>
       <div id="s1dHistory" class="col" style="margin-top:8px"></div>
+      <button type="button" class="primary" style="width:100%;margin-top:8px;padding:6px 10px;font-size:11.5px" onclick="runBacktestUI('1d')">🧪 Prueba histórica 1d (300 velas)</button>
+      <div id="bt1dOut" class="muted" style="margin-top:5px;line-height:1.4"></div>
     </div>
   </section>
 
@@ -410,7 +420,10 @@ canvas{width:100%;border-radius:14px;background:#080c13;border:1px solid var(--b
       <button id="btnLogout" class="danger" style="margin-top:10px">Cerrar sesión</button>
     </div>
     <div class="glass">
-      <strong>📅 Historial de días</strong>
+      <div class="row" style="justify-content:space-between">
+        <strong>📅 Historial de días</strong>
+        <button type="button" class="danger" style="padding:4px 8px;font-size:11px" onclick="borrarTodoHistorial()">🗑️ Borrar todo</button>
+      </div>
       <div id="historyDaysBox" class="col" style="margin-top:6px"><div class="muted">Sin días cerrados todavía.</div></div>
     </div>
   </section>
@@ -776,18 +789,62 @@ function renderBreakdown(){
     const pnl=rows.reduce((s,x)=>s+(x.manual!=null?x.manual:0),0);
     return {w,l,wr:rows.length?Math.round(w/rows.length*100):0,pnl};
   };
-  const byCoin={},byBand={'<80%':[],'80-88%':[],'>88%':[]};
+  const byCoin={},byBand={'<80%':[],'80-88%':[],'>88%':[]},byHour={};
   list.forEach(e=>{
     const s=e.sym.replace('USDT','');
     (byCoin[s]=byCoin[s]||[]).push(e);
     const bk=e.conf<80?'<80%':(e.conf<88?'80-88%':'>88%');
     byBand[bk].push(e);
+    const hh=String(new Date(e.t).getHours()).padStart(2,'0')+'h';
+    (byHour[hh]=byHour[hh]||[]).push(e);
   });
   const row=(lbl,a)=>`<tr><td><strong>${lbl}</strong></td><td class="r">${a.w}G-${a.l}P</td><td class="r">${a.wr}%</td><td class="r" style="color:${a.pnl>=0?'#86efac':'#fca5a5'}">${a.pnl>=0?'+':''}$${a.pnl.toFixed(2)}</td></tr>`;
-  box.innerHTML=`<table class="mini-table"><thead><tr><th>Moneda / Franja</th><th class="r">G-P</th><th class="r">WR</th><th class="r">PnL man.</th></tr></thead><tbody>`
+  box.innerHTML=`<table class="mini-table"><thead><tr><th>Moneda / Franja / Hora</th><th class="r">G-P</th><th class="r">WR</th><th class="r">PnL man.</th></tr></thead><tbody>`
     +Object.keys(byCoin).map(k=>row(k,agg(byCoin[k]))).join('')
     +Object.keys(byBand).filter(k=>byBand[k].length).map(k=>row(k,agg(byBand[k]))).join('')
+    +Object.keys(byHour).sort().map(k=>row('Hora '+k,agg(byHour[k]))).join('')
     +`</tbody></table>`;
+}
+function openEntryChart(sym,iv){
+  if(iv==='15m'||iv==='1h'||iv==='1d'){
+    const sel=document.getElementById(iv==='15m'?'s15Sym':iv==='1h'?'s1hSym':'s1dSym');
+    if(sel)sel.value=sym;
+    showView('view-'+iv);
+    reloadTfView(iv);
+  }else{
+    document.getElementById('ps').value=sym;
+    showView('view-signals');
+    cambiarPred();
+  }
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+async function runBacktestUI(iv){
+  const outId=iv==='5m'?'bt5Out':(iv==='15m'?'bt15mOut':(iv==='1h'?'bt1hOut':'bt1dOut'));
+  const el=document.getElementById(outId);if(!el)return;
+  const sym=iv==='5m'?psym:(document.getElementById(iv==='15m'?'s15Sym':iv==='1h'?'s1hSym':'s1dSym')?.value||'BTCUSDT');
+  el.textContent=`Probando ${sym.replace('USDT','')} ${iv} con 300 velas reales...`;
+  try{
+    const raw=await apiSpot(`/klines?symbol=${sym}&interval=${iv}&limit=300`);
+    const k=raw.map(x=>[+x[0],+x[1],+x[4],+x[2],+x[3],+x[5]]);
+    let tot=0,win=0,ftot=0,fwin=0;
+    for(let i=35;i<k.length-1;i++){
+      // Usa SOLO velas cerradas previas (0..i-1) para predecir la vela i (cero trampa)
+      const hist=k.slice(i-35,i);
+      const ind=calcIndicators(hist);
+      const next=k[i];
+      if(+next[2]===+next[1])continue;
+      const actualUp=+next[2]>+next[1];
+      const predUp=ind.e7>=ind.e25;
+      tot++;if(predUp===actualUp)win++;
+      if(!ind.tense&&ind.adx>=20){ftot++;if(predUp===actualUp)fwin++;}
+    }
+    const pct=tot?(win/tot*100).toFixed(1):'0.0';
+    const fpct=ftot?(fwin/ftot*100).toFixed(1):'0.0';
+    const col=ftot&&fwin/ftot>=0.54?'#86efac':(ftot&&fwin/ftot<=0.48?'#fca5a5':'#fde68a');
+    el.innerHTML=`<span style="color:${col};font-weight:700">${sym.replace('USDT','')} ${iv}:</span> Base EMA ${win}/${tot} (<strong>${pct}%</strong>) · Filtrado ADX≥20: ${fwin}/${ftot} (<strong>${fpct}%</strong>). <span class="muted">En apertura de vela suele rondar 50–55%; cuida siempre la cuota EV+.</span>`;
+  }catch{
+    el.textContent='No se pudo consultar Binance para la prueba histórica.';
+  }
 }
 function copiarResumenChat(){
   const today=new Date().toDateString();
@@ -1144,7 +1201,7 @@ function renderTodayEntries(){
       else if(e.status==='lose'){cls='no';txt='FALLO';margin=e.delta!=null?` · ${e.delta>=0?'+':'−'}$${Math.abs(e.delta).toFixed(2)}`:'';}
       else if(e.status==='manual-needed'){cls='warn';txt='ESPERANDO RESULTADO';}
       const mo=e.maxOdds?` · máx≤${e.maxOdds}%`:'';
-      return `<div class="coin-row"><div class="coin-icon"><img src="${iconFor(e.sym.replace('USDT',''))}"></div><div style="flex:1"><strong>${e.sym.replace('USDT','')}/USDT</strong><div class="muted">${new Date(e.t).toLocaleTimeString()} · ${e.dir} · ${e.conf}%${mo}${margin}</div></div><span class="badge ${cls}">${txt}</span><input class="entry-input" type="number" step="0.01" placeholder="±$" value="${e.manual!=null?e.manual:''}" onchange="setManual(${e.candleStart},'${e.sym}','${e.iv}',this.value)"></div>`;
+      return `<div class="coin-row" onclick="openEntryChart('${e.sym}','${e.iv}')"><div class="coin-icon"><img src="${iconFor(e.sym.replace('USDT',''))}"></div><div style="flex:1"><strong>${e.sym.replace('USDT','')}/USDT</strong><div class="muted">${new Date(e.t).toLocaleTimeString()} · ${e.dir} · ${e.conf}%${mo}${margin}</div></div><span class="badge ${cls}">${txt}</span><input class="entry-input" type="number" step="0.01" placeholder="±$" value="${e.manual!=null?e.manual:''}" onclick="event.stopPropagation()" onchange="setManual(${e.candleStart},'${e.sym}','${e.iv}',this.value)"></div>`;
     }).join("")
     :'<div class="muted">Sin entradas hoy.</div>';
   renderBreakdown();
@@ -1352,7 +1409,7 @@ function updateTfStats(iv){
       if(e.status==='win'){cls='ok';txt='ACIERTO';margin=e.delta!=null?` · ${e.delta>=0?'+':'−'}$${Math.abs(e.delta).toFixed(2)}`:'';}
       else if(e.status==='lose'){cls='no';txt='FALLO';margin=e.delta!=null?` · ${e.delta>=0?'+':'−'}$${Math.abs(e.delta).toFixed(2)}`:'';}
       else if(e.status==='manual-needed'){cls='warn';txt='ESPERANDO RESULTADO';}
-      return `<div class="coin-row"><div class="coin-icon"><img src="${iconFor(e.sym.replace('USDT',''))}"></div><div style="flex:1"><strong>${e.sym.replace('USDT','')}/USDT</strong><div class="muted">${new Date(e.t).toLocaleTimeString()} · ${e.dir} · ${e.conf}%${margin}</div></div><span class="badge ${cls}">${txt}</span></div>`;
+      return `<div class="coin-row" onclick="openEntryChart('${e.sym}','${e.iv}')"><div class="coin-icon"><img src="${iconFor(e.sym.replace('USDT',''))}"></div><div style="flex:1"><strong>${e.sym.replace('USDT','')}/USDT</strong><div class="muted">${new Date(e.t).toLocaleTimeString()} · ${e.dir} · ${e.conf}%${margin}</div></div><span class="badge ${cls}">${txt}</span></div>`;
     }).join("")
     :'<div class="muted">Sin entradas hoy en esta temporalidad.</div>';
 }
@@ -1364,10 +1421,13 @@ function drawTfView(iv){
   cv.width=W*d;cv.height=H*d;
   const x=cv.getContext('2d');x.scale(d,d);
   const slice=st.k.slice(st.viewStart,st.viewEnd),n=slice.length;if(!n)return;
-  const padL=48,padB=24,padR=10,padT=12,plotW=W-padL-padR,plotH=H-padT-padB;
-  const futureSlots=4,cw=plotW/(n+futureSlots),last=slice[n-1][2];
+  const Wt=iv==='15m'?900:iv==='1h'?3600:86400;
+  const pred=(typeof predictCandles==='function'&&st.viewEnd>=st.k.length)?predictCandles(st.k,Wt):null;
+  const padL=48,padB=24,padR=10,padT=14,plotW=W-padL-padR,plotH=H-padT-padB;
+  const futureSlots=5,cw=plotW/(n+futureSlots),last=slice[n-1][2];
   let hi=Math.max(...slice.map(v=>v[3])),lo=Math.min(...slice.map(v=>v[4]));
-  const pd=(hi-lo)*.08||0.001;hi+=pd;lo-=pd;
+  if(pred){hi=Math.max(hi,pred.now.h,pred.next.h);lo=Math.min(lo,pred.now.l,pred.next.l);}
+  const pd=(hi-lo)*.09||0.001;hi+=pd;lo-=pd;
   const Y=p=>padT+plotH-(p-lo)/(hi-lo)*plotH;
   x.fillStyle='rgba(0,0,0,.45)';x.fillRect(padL+n*cw,padT,W-padR-(padL+n*cw),plotH);
   x.strokeStyle='rgba(255,255,255,.06)';x.lineWidth=1;x.font='10px system-ui';x.fillStyle='#7e8fa6';
@@ -1381,9 +1441,10 @@ function drawTfView(iv){
   const ma=(period,col)=>{if(st.k.length<period)return;x.strokeStyle=col;x.lineWidth=1.1;x.beginPath();let started=false;for(let i=st.viewStart;i<st.viewEnd;i++){if(i<period-1)continue;let sum=0;for(let j=i-period+1;j<=i;j++)sum+=st.k[j][2];const X=padL+(i-st.viewStart+.5)*cw,y=Y(sum/period);started?x.lineTo(X,y):(x.moveTo(X,y),started=true);}x.stroke();};
   ma(7,'#facc15');ma(25,'#c084fc');
   slice.forEach((v,i)=>{const X=padL+(i+.5)*cw,col=v[2]>=v[1]?"#22c55e":"#ef4444";x.strokeStyle=col;x.fillStyle=col;x.lineWidth=1;x.beginPath();x.moveTo(X,Y(v[3]));x.lineTo(X,Y(v[4]));x.stroke();x.fillRect(X-cw*.32,Y(Math.max(v[1],v[2])),cw*.64,Math.max(1,Math.abs(Y(v[1])-Y(v[2]))));});
-  const estX=padL+(n+.5)*cw,estO=last,estC=last*1.0018,estH=Math.max(estO,estC)*1.0008,estL=Math.min(estO,estC)*0.9992;
-  x.setLineDash([3,3]);x.strokeStyle='#f5b84a';x.fillStyle='rgba(245,184,74,.35)';x.beginPath();x.moveTo(estX,Y(estH));x.lineTo(estX,Y(estL));x.stroke();x.fillRect(estX-cw*.32,Y(Math.max(estO,estC)),cw*.64,Math.max(1,Math.abs(Y(estO)-Y(estC))));x.setLineDash([]);
-  x.fillStyle='#f5b84a';x.font='10px system-ui';x.fillText('IA',estX-8,Y(estH)-4);
+  if(pred&&typeof drawGhost==='function'){
+    drawGhost(x,padL+(n+.9)*cw,pred.now,cw,Y,pred.now.c>=pred.now.o?'#f59e0b':'#fb7185','YA');
+    drawGhost(x,padL+(n+3.7)*cw,pred.next,cw,Y,pred.next.c>=pred.next.o?'#22d3ee':'#e879f9','SIG.');
+  }
   x.fillStyle='#93c5fd';x.fillText(last.toFixed(4),W-46,Y(last)+4);
   const today=new Date().toDateString();
   signalHistory.filter(e=>new Date(e.t).toDateString()===today&&e.sym===st.sym&&e.iv===iv).forEach(e=>{
@@ -1392,8 +1453,6 @@ function drawTfView(iv){
     const col=e.status==='win'?'#22c55e':e.status==='lose'?'#ef4444':'#f5b84a';
     x.fillStyle=col;x.beginPath();x.moveTo(X,Y(e.open)-10);x.lineTo(X-5,Y(e.open)-18);x.lineTo(X+5,Y(e.open)-18);x.closePath();x.fill();
   });
-  // Micro vela extra
-  const Wt=iv==='15m'?900:iv==='1h'?3600:86400;
   drawMicroOnCanvas(cv,st.k,st.sym,Wt,st.viewStart,st.viewEnd);
 }
 
@@ -1626,8 +1685,19 @@ function checkDailyReset(){
     const losses=list.filter(e=>e.status==='lose').length;
     const pnl=list.reduce((s,e)=>s+(e.manual||0),0);
     const gridPnl=gridHistory.filter(g=>new Date(g.t).toDateString()===stored).reduce((s,g)=>s+g.pnl,0);
+    const byTf={};
+    ['5m','15m','1h','1d'].forEach(iv=>{
+      const tl=list.filter(e=>e.iv===iv);
+      if(tl.length){
+        byTf[iv]={
+          w:tl.filter(e=>e.status==='win').length,
+          l:tl.filter(e=>e.status==='lose').length,
+          pnl:tl.reduce((s,e)=>s+(e.manual||0),0)
+        };
+      }
+    });
     if(list.length){
-      dayHistory.unshift({date:stored,wins,losses,pnl,gridPnl,total:pnl+gridPnl,closed:Date.now()});
+      dayHistory.unshift({date:stored,wins,losses,pnl,gridPnl,total:pnl+gridPnl,byTf,closed:Date.now()});
       localStorage.setItem(DAY_HISTORY_KEY,JSON.stringify(dayHistory));
     }
     localStorage.setItem(DAY_DATE_KEY,today);
@@ -1639,11 +1709,95 @@ function checkDailyReset(){
   renderDayHistory();
 }
 setInterval(checkDailyReset,30000);
+function borrarDia(idx){
+  if(!confirm('¿Borrar este día del historial?'))return;
+  dayHistory.splice(idx,1);
+  localStorage.setItem(DAY_HISTORY_KEY,JSON.stringify(dayHistory));
+  renderDayHistory();
+}
+function borrarTodoHistorial(){
+  if(!confirm('¿Borrar TODAS las entradas e historial diario para empezar de cero?'))return;
+  signalHistory=[];dayHistory=[];
+  localStorage.setItem(HISTORY_KEY,'[]');
+  localStorage.setItem(DAY_HISTORY_KEY,'[]');
+  resetRiskPause();
+  renderTodayEntries();
+  ['15m','1h','1d'].forEach(iv=>updateTfStats(iv));
+  renderDayHistory();
+}
 function renderDayHistory(){
   const box=document.getElementById('historyDaysBox');if(!box)return;
   if(!dayHistory.length){box.innerHTML='<div class="muted">Sin días cerrados todavía.</div>';return;}
-  box.innerHTML=dayHistory.slice(0,10).map(d=>`<div class="glass" style="margin:0 0 8px;padding:10px"><strong>${d.date}</strong><div class="muted">Aciertos: ${d.wins} · Fallos: ${d.losses} · Pred: ${(d.pnl>=0?'+':'')}$${d.pnl.toFixed(2)} · Grid: ${(d.gridPnl>=0?'+':'')}$${d.gridPnl.toFixed(2)}</div><div class="v" style="color:${d.total>=0?'#86efac':'#fca5a5'}">Neto: ${d.total>=0?'+':''}$${d.total.toFixed(2)}</div></div>`).join("");
+  box.innerHTML=dayHistory.slice(0,20).map((d,i)=>{
+    const tfTxt=d.byTf?Object.keys(d.byTf).map(k=>`${k}: ${d.byTf[k].w}G-${d.byTf[k].l}P`).join(' · '):'';
+    return `<div class="glass" style="margin:0 0 8px;padding:10px"><div class="row" style="justify-content:space-between"><strong>${d.date}</strong><button type="button" class="danger" style="padding:2px 7px;font-size:10.5px" onclick="borrarDia(${i})">Borrar</button></div><div class="muted">Aciertos: ${d.wins} · Fallos: ${d.losses} · Pred: ${(d.pnl>=0?'+':'')}$${d.pnl.toFixed(2)} · Grid: ${(d.gridPnl>=0?'+':'')}$${d.gridPnl.toFixed(2)}</div>${tfTxt?`<div class="muted" style="margin-top:2px">${tfTxt}</div>`:''}<div class="v" style="color:${d.total>=0?'#86efac':'#fca5a5'}">Neto: ${d.total>=0?'+':''}$${d.total.toFixed(2)}</div></div>`;
+  }).join("");
 }
+
+/* ===== MONITOR LIGERO EN SEGUNDO PLANO (BTC, ETH, BNB en 5m/15m/1h/1d) ===== */
+const BG_COINS=['BTCUSDT','ETHUSDT','BNBUSDT'];
+const BG_TFS=[['5m',300,25],['15m',900,50],['1h',3600,95],['1d',86400,180]];
+const bgLastCheck={};
+let bgBusy=false;
+async function bgMonitorTick(){
+  if(bgBusy)return;
+  bgBusy=true;
+  try{
+    const now=Date.now()/1000;
+    const guard=evaluateRiskGuard();
+    for(const [iv,W,every] of BG_TFS){
+      if(now-(bgLastCheck[iv]||0)<every)continue;
+      bgLastCheck[iv]=now;
+      const tfLabel=iv==='5m'?'5 minutos':(iv==='15m'?'15 minutos':(iv==='1h'?'1 hora':'1 día'));
+      for(const sym of BG_COINS){
+        try{
+          const raw=await apiSpot(`/klines?symbol=${sym}&interval=${iv}&limit=36`);
+          const k=raw.map(x=>[+x[0],+x[1],+x[4],+x[2],+x[3],+x[5]]);
+          if(k.length<25)continue;
+          // 1) Resolver pendientes de este par y temporalidad
+          const lastTs=k[k.length-1][0];
+          let changed=false;
+          signalHistory.forEach(h=>{
+            if(h.iv!==iv||h.sym!==sym||h.status!=='pending')return;
+            const candle=k.find(v=>v[0]===h.candleStart);
+            if(!candle||candle[0]===lastTs)return;
+            const openC=+candle[1],closeC=+candle[2];
+            const win=(h.dir==='SUBIR'&&closeC>openC)||(h.dir==='BAJAR'&&closeC<openC);
+            h.status=win?'win':'lose';h.close=closeC;h.delta=closeC-openC;changed=true;
+          });
+          if(changed){
+            localStorage.setItem(HISTORY_KEY,JSON.stringify(signalHistory));
+            if(iv==='5m')renderTodayEntries(); else updateTfStats(iv);
+            updateGuardBanner();
+          }
+          // 2) Evaluar señal nueva en ventana de cierre (no duplicar la vista activa si no hace falta)
+          if(guard.blocked)continue;
+          const c=k[k.length-1],open=+c[1],last=+c[2],diff=last-open;
+          const left=Math.max(1,Math.min(W,(+c[0]/1000+W)-Date.now()/1000));
+          const ds=[];for(let i=Math.max(1,k.length-31);i<k.length-1;i++)ds.push(+k[i][2]-+k[i-1][2]);
+          const s=Math.sqrt(ds.reduce((a,v)=>a+v*v,0)/Math.max(1,ds.length))||Math.max(open*0.0002,1e-6);
+          const pUp=Math.min(.99,Math.max(.01,Phi(diff/(s*Math.sqrt(left/W)))));
+          const conf=Math.round(Math.max(pUp,1-pUp)*100);
+          const dir=pUp>=0.5?'SUBIR':'BAJAR';
+          const haz=detectMarketHazard(k,last,open,s,left/W);
+          if(haz.hazard)continue;
+          const [wMin,wMax]=conf>=85?effectiveWindow(W,true):alertWindowSec(W);
+          const inWin=(left>=wMin&&left<=wMax)||(left>=alertWindowSec(W)[0]&&left<=alertWindowSec(W)[1]);
+          if(conf>=75&&inWin&&left>=15&&!signalHistory.some(h=>h.candleStart===c[0]&&h.sym===sym&&h.iv===iv)){
+            const maxOdds=Math.max(5,Math.min(95,conf-riskCfg.minEdge));
+            signalHistory.unshift({t:Date.now(),candleStart:c[0],sym,iv,dir,conf,open,maxOdds,status:'pending',manual:null});
+            if(signalHistory.length>120)signalHistory.pop();
+            localStorage.setItem(HISTORY_KEY,JSON.stringify(signalHistory));
+            const short=sym.replace('USDT','');
+            notifyWithChart(`${short} ${tfLabel}, ${dir==='SUBIR'?'subida':'bajada'} (${conf}%, máx ≤${maxOdds}%)`,sym);
+            if(iv==='5m')renderTodayEntries(); else updateTfStats(iv);
+          }
+        }catch{}
+      }
+    }
+  }finally{bgBusy=false;}
+}
+setInterval(bgMonitorTick,12000);
 
 let aiOpen=false;
 function toggleAI(){aiOpen=!aiOpen;document.getElementById('aiPanel').style.display=aiOpen?'block':'none';if(aiOpen)updateAI();}
