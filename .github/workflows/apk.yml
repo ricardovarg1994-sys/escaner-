@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -44,11 +44,13 @@ jobs:
             for d in hdpi xhdpi xxhdpi xxxhdpi; do cp app/src/main/res/mipmap-mdpi/ic_launcher.png app/src/main/res/mipmap-$d/ic_launcher.png; done
           fi
 
-      - name: Gradle build
-        uses: gradle/gradle-build-action@v3
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.2
-          arguments: assembleDebug --stacktrace --info
+
+      - name: Gradle build
+        run: gradle assembleDebug --stacktrace
 
       - name: Subir APK
         if: always()

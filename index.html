@@ -82,6 +82,15 @@ canvas{width:100%;border-radius:14px;background:#080c13;border:1px solid var(--b
 .mini-table th,.mini-table td{padding:4px 3px;border-bottom:1px solid rgba(255,255,255,.08);text-align:left}
 .mini-table th{color:var(--muted);font-weight:600}
 .mini-table td.r,.mini-table th.r{text-align:right}
+.ai-hdr{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.ai-actions{display:flex;gap:5px;flex-wrap:wrap;margin-top:8px}
+.ai-btn{padding:5px 9px;border-radius:9px;font-size:11.5px;font-weight:700;border:1px solid var(--border);background:rgba(59,130,246,.22);color:#dbeafe}
+.ai-btn.g{background:rgba(34,197,94,.22);border-color:rgba(34,197,94,.5);color:#bbf7d0}
+.ai-btn.y{background:rgba(245,158,11,.2);border-color:rgba(245,158,11,.5);color:#fde68a}
+.ai-q{display:flex;gap:5px;flex-wrap:wrap;margin-top:7px;padding-top:7px;border-top:1px solid rgba(255,255,255,.1)}
+.ai-chip{padding:4px 8px;border-radius:999px;font-size:11px;border:1px solid var(--border);background:rgba(255,255,255,.06);color:var(--text)}
+.sport-meta{font-size:11.5px;color:#cbd5e1;margin-top:3px;line-height:1.45}
+.odds-pill{display:inline-block;padding:2px 7px;border-radius:6px;background:rgba(59,130,246,.2);border:1px solid rgba(96,165,250,.4);font-size:11px;font-weight:700;color:#bfdbfe;margin-top:4px}
 </style>
 </head>
 <body>
@@ -184,7 +193,10 @@ canvas{width:100%;border-radius:14px;background:#080c13;border:1px solid var(--b
       <div id="evBar" class="glass" style="margin-top:8px;margin-bottom:0;padding:8px 10px;background:rgba(0,0,0,.24)">
         <div class="row" style="justify-content:space-between;gap:6px">
           <span class="muted" style="font-size:11.5px">Cuota Binance (%) · EV+:</span>
-          <input id="evOddsInput" type="number" min="5" max="99" value="78" style="width:66px;padding:4px 7px;font-size:12px" oninput="guardarRiskCfg();evaluarSenal()">
+          <div class="row" style="gap:5px">
+            <input id="evOddsInput" type="number" min="5" max="99" value="78" style="width:62px;padding:4px 7px;font-size:12px" oninput="guardarRiskCfg();evaluarSenal()">
+            <button type="button" class="green" style="padding:4px 8px;font-size:11.5px" onclick="simularEntradaActiva()">🧪 Simular</button>
+          </div>
         </div>
         <div class="ev-chips">
           <button type="button" class="ev-chip" onclick="setEvOdds(70)">70%</button>
@@ -478,8 +490,23 @@ canvas{width:100%;border-radius:14px;background:#080c13;border:1px solid var(--b
 <div id="aiTimer"><span class="t" id="aiTimerTxt">--:--</span><span id="aiTimerLbl">5m</span></div>
 <div id="aiFab" onclick="toggleAI()">🤖</div>
 <div id="aiPanel">
-  <div class="nm">IA Asistente Pro</div>
+  <div class="ai-hdr">
+    <div class="nm" style="margin:0">🤖 IA Asistente Pro</div>
+    <button type="button" class="danger" style="padding:3px 8px;font-size:11px" onclick="toggleAI(false)">Cerrar</button>
+  </div>
   <div id="aiText">Analizando pantalla…</div>
+  <div class="ai-actions">
+    <button type="button" class="ai-btn" onclick="speakCurrentAI()">🔊 Leer</button>
+    <button type="button" class="ai-btn g" onclick="aiRefreshNow()">🔄 Escanear</button>
+    <button type="button" class="ai-btn y" onclick="simularEntradaActiva()">🧪 Simular</button>
+    <button type="button" class="ai-btn" onclick="copiarResumenChat()">📊 Resumen</button>
+  </div>
+  <div class="ai-q">
+    <button type="button" class="ai-chip" onclick="askAI('entrar')">¿Debo entrar?</button>
+    <button type="button" class="ai-chip" onclick="askAI('hoy')">¿Cómo voy hoy?</button>
+    <button type="button" class="ai-chip" onclick="askAI('horario')">¿Qué hora falla?</button>
+    <button type="button" class="ai-chip" onclick="askAI('mejor')">Mejor par</button>
+  </div>
 </div>
 
 <script>
@@ -614,8 +641,9 @@ async function actualizarTopCoins(){
 setInterval(actualizarTopCoins,8000);
 
 function calcIndicators(k,barSec){
-  // Formato interno de velas: [tiempo, open, close, high, low, volume]
+  // Formato interno de velas: [tiempo, open, close, high, low, volume, takerBuy?]
   const cl=k.map(x=>+x[2]),hi=k.map(x=>+x[3]),lo=k.map(x=>+x[4]),vol=k.map(x=>+x[5]);
+  const tb=k.map(x=>x.length>6?+x[6]:NaN);
   const n=cl.length;
   let up=0,dn=0;for(let i=Math.max(1,n-14);i<n;i++){const d=cl[i]-cl[i-1];if(d>0)up+=d;else dn-=d;}
   const rsi=dn===0?(up>0?100:50):100-100/(1+up/dn);
@@ -640,15 +668,23 @@ function calcIndicators(k,barSec){
     elapsedFrac=Math.min(1,Math.max(0.08,elapsed/barSec));
   }
   const volRel=vol[n-1]/Math.max(1e-9,vAvg*elapsedFrac);
+  // Flujo agresivo comprador (Taker Buy %) en las últimas 3 velas
+  let takerBuyPct=null,tbSum=0,vSum=0;
+  for(let i=Math.max(0,n-3);i<n;i++){
+    if(Number.isFinite(tb[i])&&vol[i]>0){tbSum+=tb[i];vSum+=vol[i];}
+  }
+  if(vSum>0)takerBuyPct=(tbSum/vSum)*100;
   let green=0,red=0;
   for(let i=n-1;i>=1;i--){if(cl[i]>cl[i-1])green++;else break;}
   for(let i=n-1;i>=1;i--){if(cl[i]<cl[i-1])red++;else break;}
   const tend=e7>e25?'ALCISTA':e7<e25?'BAJISTA':'LATERAL';
   const tense=Math.abs(e7-e25)/(e25||1)*100<0.04;
-  return {rsi,e7,e25,tend,adx,plusDI,minusDI,volRel,green,red,tense};
+  return {rsi,e7,e25,tend,adx,plusDI,minusDI,volRel,green,red,tense,takerBuyPct};
 }
 function renderIndicators(elId,ind){
   const el=document.getElementById(elId);if(!el)return;
+  const tbTxt=ind.takerBuyPct!=null?`${ind.takerBuyPct.toFixed(0)}%`:'--';
+  const tbCol=ind.takerBuyPct==null?'inherit':(ind.takerBuyPct>=56?'#86efac':(ind.takerBuyPct<=44?'#fca5a5':'#fde68a'));
   el.innerHTML=`
     <div><span class="muted">RSI:</span> <strong>${ind.rsi.toFixed(1)}</strong></div>
     <div><span class="muted">Tendencia:</span> <strong>${ind.tend}</strong></div>
@@ -656,6 +692,7 @@ function renderIndicators(elId,ind){
     <div><span class="muted">Momentum:</span> <strong>${ind.green}V / ${ind.red}R</strong></div>
     <div><span class="muted">ADX:</span> <strong>${ind.adx.toFixed(0)} (+DI ${ind.plusDI.toFixed(1)} / -DI ${ind.minusDI.toFixed(1)})</strong></div>
     <div><span class="muted">Cruce MA:</span> <strong>${ind.tense?'TENSO/LATERAL':ind.e7>ind.e25?'LONG':'SHORT'}</strong></div>
+    <div style="grid-column:span 2"><span class="muted">Flujo comprador agresivo (Taker Buy):</span> <strong style="color:${tbCol}">${tbTxt}</strong> ${ind.takerBuyPct!=null?(ind.takerBuyPct>=56?'· Compradores dominan':(ind.takerBuyPct<=44?'· Vendedores dominan':'· Equilibrado')):''}</div>
   `;
 }
 function calcATR(k,period=14){
@@ -1041,8 +1078,8 @@ function gridRecommendation(k,sym,cap,lev,slPct,tpPct,h){
 
 let pw=null,pk=[],psym="BTCUSDT",viewStart=0,viewEnd=40,isDragging=false,dragX=0,pinchDist=0,initRange=40,wsRetry=null;
 function cambiarPred(){psym=document.getElementById('ps').value;pk=[];document.getElementById('hdrPair').textContent=psym.replace("USDT","/USDT");document.getElementById('tfLabel').textContent=ivString();iniciarPred();analizarIA();computeScalpAndRender();updateAiTimerLabel();actualizarTopCoins();}
-async function cargarVelas(){const iv=ivString(),q=iv==='1s'?'1m':iv;pk=(await apiSpot("/klines?symbol="+psym+"&interval="+q+"&limit=120")).map(x=>[+x[0],+x[1],+x[4],+x[2],+x[3],+x[5]]);if(!window.__userZoom){viewEnd=pk.length;viewStart=Math.max(0,viewEnd-40);}}
-function conectarWS(){try{pw&&pw.close()}catch{}const w2=new WebSocket("wss://stream.binance.com:9443/ws/"+psym.toLowerCase()+"@kline_"+ivString());pw=w2;w2.onopen=()=>{const el=document.getElementById('liveStatus');el.textContent='🟢 En vivo · Binance Spot';el.style.color='#86efac';};w2.onmessage=e=>{const d=JSON.parse(e.data).k,r=[d.t,+d.o,+d.c,+d.h,+d.l,+d.v];if(pk.length&&pk[pk.length-1][0]===d.t)pk[pk.length-1]=r;else{pk.push(r);if(pk.length>120)pk.shift();}dibujarVelas();evaluarSenal();resolverPendientes();};w2.onclose=()=>{const el=document.getElementById('liveStatus');el.textContent='🟡 Respaldo HTTP (en vivo)';el.style.color='#fcd34d';clearTimeout(wsRetry);wsRetry=setTimeout(iniciarPred,3000);};w2.onerror=()=>{try{w2.close()}catch{}};}
+async function cargarVelas(){const iv=ivString(),q=iv==='1s'?'1m':iv;pk=(await apiSpot("/klines?symbol="+psym+"&interval="+q+"&limit=120")).map(x=>[+x[0],+x[1],+x[4],+x[2],+x[3],+x[5],+x[9]]);if(!window.__userZoom){viewEnd=pk.length;viewStart=Math.max(0,viewEnd-40);}}
+function conectarWS(){try{pw&&pw.close()}catch{}const w2=new WebSocket("wss://stream.binance.com:9443/ws/"+psym.toLowerCase()+"@kline_"+ivString());pw=w2;w2.onopen=()=>{const el=document.getElementById('liveStatus');el.textContent='🟢 En vivo · Binance Spot';el.style.color='#86efac';};w2.onmessage=e=>{const d=JSON.parse(e.data).k,r=[d.t,+d.o,+d.c,+d.h,+d.l,+d.v,+d.V];if(pk.length&&pk[pk.length-1][0]===d.t)pk[pk.length-1]=r;else{pk.push(r);if(pk.length>120)pk.shift();}dibujarVelas();evaluarSenal();resolverPendientes();};w2.onclose=()=>{const el=document.getElementById('liveStatus');el.textContent='🟡 Respaldo HTTP (en vivo)';el.style.color='#fcd34d';clearTimeout(wsRetry);wsRetry=setTimeout(iniciarPred,3000);};w2.onerror=()=>{try{w2.close()}catch{}};}
 async function iniciarPred(){try{await cargarVelas();conectarWS();dibujarVelas();evaluarSenal();if(!window.__pollPred)window.__pollPred=setInterval(async()=>{if(!pw||pw.readyState!==1){try{await cargarVelas();dibujarVelas();evaluarSenal();const el=document.getElementById('liveStatus');if(el.textContent.includes('Reconectando')||el.textContent.includes('Conectando')){el.textContent='🟡 Respaldo HTTP (en vivo)';el.style.color='#fcd34d';}}catch{}}},5000);}catch{}}
 
 const pc=document.getElementById('pc');
@@ -1149,7 +1186,9 @@ function evaluarSenal(){
   if(W<=300&&ind.rsi>72&&ind.green>=4&&ind.volRel<0.8){const key=`exh-${c[0]}`;if(key!==lastExhaustKey){lastExhaustKey=key;speak('Impulso agotándose. Buen momento para proteger.');}}
   if(W<=300&&ind.rsi<28&&ind.red>=4&&ind.volRel<0.8){const key=`exh-${c[0]}`;if(key!==lastExhaustKey){lastExhaustKey=key;speak('Impulso agotándose. Buen momento para proteger.');}}
 
-  const blockedReason=guard.blocked?guard.msg:(haz.hazard?`Mercado peligroso: ${haz.reason}. Espera la siguiente vela.`:(counterTrend?'Señal contra tendencia 15m y 1h (alto riesgo de rebote falso).':''));
+  const btcDragActive=(psym!=='BTCUSDT'&&Date.now()<(window.__btcDragUntil||0));
+  const btcDragMsg=btcDragActive?`⚡ BTC tuvo un sacudón (${window.__btcDragTxt||'fuerte'}) — espera ${Math.ceil(((window.__btcDragUntil||0)-Date.now())/1000)}s antes de entrar en ${psym.replace('USDT','')}.`:'';
+  const blockedReason=guard.blocked?guard.msg:(btcDragActive?btcDragMsg:(haz.hazard?`Mercado peligroso: ${haz.reason}. Espera la siguiente vela.`:(counterTrend?'Señal contra tendencia 15m y 1h (alto riesgo de rebote falso).':'')));
 
   if(blockedReason){
     badge.textContent=guard.blocked?'PAUSA':'ESPERAR';badge.className='badge warn';
@@ -1176,6 +1215,54 @@ function evaluarSenal(){
   dibujarVelas();updateAI();
 }
 
+function simularEntradaActiva(){
+  const iv=activeTf()==='1s'?'1m':activeTf();
+  const sym=getActiveSym();
+  const kArr=(iv==='5m'||iv==='1m'||iv==='4h')?pk:(tfState[iv]?.k||[]);
+  if(!kArr||kArr.length<20){alert('Espera a que carguen las velas de '+sym.replace('USDT',''));return;}
+  const c=kArr[kArr.length-1],open=+c[1],last=+c[2],diff=last-open;
+  const W=activeWinSec();
+  const left=Math.max(1,Math.min(W,(+c[0]/1000+W)-Date.now()/1000));
+  if(left<10){alert('Quedan muy pocos segundos. Espera la siguiente vela.');return;}
+  const ds=[];for(let i=Math.max(1,kArr.length-31);i<kArr.length-1;i++)ds.push(+kArr[i][2]-+kArr[i-1][2]);
+  const s=Math.sqrt(ds.reduce((a,v)=>a+v*v,0)/Math.max(1,ds.length))||Math.max(open*0.0002,1e-6);
+  const pUp=Math.min(.99,Math.max(.01,Phi(diff/(s*Math.sqrt(left/W)))));
+  const dir=pUp>=0.5?'SUBIR':'BAJAR';
+  const conf=Math.round(Math.max(pUp,1-pUp)*100);
+  const oddsPct=Math.max(5,Math.min(99,riskCfg.evOdds));
+  const stake=recommendedStake();
+  const existing=signalHistory.find(h=>h.candleStart===c[0]&&h.sym===sym&&h.iv===iv);
+  if(existing){
+    existing.sim=true;existing.simOdds=oddsPct;existing.simStake=stake;
+    localStorage.setItem(HISTORY_KEY,JSON.stringify(signalHistory));
+    alert(`Entrada ya registrada: marcada como SIMULADA (${dir} ${conf}%, $${stake.toFixed(2)} a cuota ${oddsPct}%).`);
+  }else{
+    signalHistory.unshift({t:Date.now(),candleStart:c[0],sym,iv,dir,conf,open,maxOdds:Math.max(5,conf-riskCfg.minEdge),sim:true,simOdds:oddsPct,simStake:stake,status:'pending',manual:null});
+    if(signalHistory.length>120)signalHistory.pop();
+    localStorage.setItem(HISTORY_KEY,JSON.stringify(signalHistory));
+    speak(`Simulación ${dir} en ${sym.replace('USDT','')}, ${stake.toFixed(2)} dólares a cuota ${oddsPct} por ciento.`);
+    alert(`🧪 Simulada: ${sym.replace('USDT','')} ${iv} ${dir} (${conf}%) · $${stake.toFixed(2)} a cuota ${oddsPct}%`);
+  }
+  if(iv==='5m')renderTodayEntries(); else updateTfStats(iv);
+}
+
+async function checkBtcDrag(){
+  try{
+    const raw=await apiSpot('/klines?symbol=BTCUSDT&interval=1m&limit=20');
+    const ranges=raw.slice(0,-2).map(x=>Math.max(1e-6,+x[2]-+x[3])).sort((a,b)=>a-b);
+    const med=ranges[Math.floor(ranges.length/2)]||1;
+    const last=raw[raw.length-1],prev=raw[raw.length-2];
+    const chPct=((+last[4]-+last[1])/+last[1])*100;
+    const rng=Math.max(+last[2]-+last[3],+prev[2]-+prev[3]);
+    if(Math.abs(chPct)>=0.18||rng/med>=2.8){
+      window.__btcDragUntil=Date.now()+90000;
+      window.__btcDragTxt=`${chPct>=0?'+':''}${chPct.toFixed(2)}%`;
+      speak(`Atención: Bitcoin se movió fuerte ${window.__btcDragTxt}. Espera 90 segundos en otras monedas.`);
+    }
+  }catch{}
+}
+setInterval(checkBtcDrag,25000);
+
 function resolverPendientes(){
   let changed=false;
   const curIv=ivString()==='1s'?'1m':ivString();
@@ -1189,7 +1276,12 @@ function resolverPendientes(){
     const delta=closeC-openC;
     if(Math.abs(delta)>openC*0.5){h.status='manual-needed';changed=true;return;}
     const win=(h.dir==='SUBIR'&&closeC>openC)||(h.dir==='BAJAR'&&closeC<openC);
-    h.status=win?'win':'lose';h.close=closeC;h.delta=delta;changed=true;
+    h.status=win?'win':'lose';h.close=closeC;h.delta=delta;
+    if(h.sim&&h.manual==null){
+      const st=h.simStake||recommendedStake(),od=(h.simOdds||riskCfg.evOdds)/100;
+      h.manual=+(win?st*(1/od-1):-st).toFixed(2);
+    }
+    changed=true;
     speak(win?`Acierto en ${h.sym.replace('USDT','')}`:`Fallo en ${h.sym.replace('USDT','')}`);
   });
   if(changed){localStorage.setItem(HISTORY_KEY,JSON.stringify(signalHistory));renderTodayEntries();updateGuardBanner();dibujarVelas();}
@@ -1226,7 +1318,8 @@ function renderTodayEntries(){
       else if(e.status==='lose'){cls='no';txt='FALLO';margin=e.delta!=null?` · ${e.delta>=0?'+':'−'}$${Math.abs(e.delta).toFixed(2)}`:'';}
       else if(e.status==='manual-needed'){cls='warn';txt='ESPERANDO RESULTADO';}
       const mo=e.maxOdds?` · máx≤${e.maxOdds}%`:'';
-      return `<div class="coin-row" onclick="openEntryChart('${e.sym}','${e.iv}')"><div class="coin-icon"><img src="${iconFor(e.sym.replace('USDT',''))}"></div><div style="flex:1"><strong>${e.sym.replace('USDT','')}/USDT</strong><div class="muted">${new Date(e.t).toLocaleTimeString()} · ${e.dir} · ${e.conf}%${mo}${margin}</div></div><span class="badge ${cls}">${txt}</span><input class="entry-input" type="number" step="0.01" placeholder="±$" value="${e.manual!=null?e.manual:''}" onclick="event.stopPropagation()" onchange="setManual(${e.candleStart},'${e.sym}','${e.iv}',this.value)"></div>`;
+      const simTag=e.sim?` · 🧪SIM ${e.simOdds||riskCfg.evOdds}%`:'';
+      return `<div class="coin-row" onclick="openEntryChart('${e.sym}','${e.iv}')"><div class="coin-icon"><img src="${iconFor(e.sym.replace('USDT',''))}"></div><div style="flex:1"><strong>${e.sym.replace('USDT','')}/USDT</strong><div class="muted">${new Date(e.t).toLocaleTimeString()} · ${e.dir} · ${e.conf}%${mo}${simTag}${margin}</div></div><span class="badge ${cls}">${txt}</span><input class="entry-input" type="number" step="0.01" placeholder="±$" value="${e.manual!=null?e.manual:''}" onclick="event.stopPropagation()" onchange="setManual(${e.candleStart},'${e.sym}','${e.iv}',this.value)"></div>`;
     }).join("")
     :'<div class="muted">Sin entradas hoy.</div>';
   renderBreakdown();
@@ -1332,7 +1425,7 @@ async function reloadTfView(iv){
   tfState[iv]=tfState[iv]||{k:[],ws:null,sym,viewStart:0,viewEnd:40,userZoom:false};
   tfState[iv].sym=sym;
   try{
-    const arr=(await apiSpot("/klines?symbol="+sym+"&interval="+iv+"&limit=120")).map(x=>[+x[0],+x[1],+x[4],+x[2],+x[3],+x[5]]);
+    const arr=(await apiSpot("/klines?symbol="+sym+"&interval="+iv+"&limit=120")).map(x=>[+x[0],+x[1],+x[4],+x[2],+x[3],+x[5],+x[9]]);
     tfState[iv].k=arr;
     if(!tfState[iv].userZoom){tfState[iv].viewEnd=arr.length;tfState[iv].viewStart=Math.max(0,arr.length-40);}
   }catch{return;}
@@ -1341,7 +1434,7 @@ async function reloadTfView(iv){
   const ws=new WebSocket("wss://stream.binance.com:9443/ws/"+sym.toLowerCase()+"@kline_"+iv);
   tfState[iv].ws=ws;
   ws.onmessage=e=>{
-    const d=JSON.parse(e.data).k,r=[d.t,+d.o,+d.c,+d.h,+d.l,+d.v];
+    const d=JSON.parse(e.data).k,r=[d.t,+d.o,+d.c,+d.h,+d.l,+d.v,+d.V];
     const st=tfState[iv];
     if(st.k.length&&st.k[st.k.length-1][0]===d.t)st.k[st.k.length-1]=r;
     else{st.k.push(r);if(st.k.length>120)st.k.shift();}
@@ -1605,56 +1698,173 @@ function renderGridHistory(){
 }
 
 let sportsEvents=[];
+function americanToProb(ml){
+  const v=Number(ml);if(!Number.isFinite(v)||v===0)return null;
+  return v<0?(-v)/(-v+100):100/(v+100);
+}
+function recWinPct(recStr){
+  const m=/^(\d+)-(\d+)/.exec(String(recStr||''));
+  if(!m)return null;
+  const w=+m[1],l=+m[2];
+  return (w+l)>0?w/(w+l):null;
+}
 async function cargarDeportes(){
-  const box=document.getElementById('sportsList');box.innerHTML='<div class="muted">Consultando ESPN...</div>';
+  const box=document.getElementById('sportsList');box.innerHTML='<div class="muted">Consultando ESPN en vivo...</div>';
   try{
-    const urls=["https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard","https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/scoreboard","https://site.api.espn.com/apis/site/v2/sports/soccer/mex.1/scoreboard"];
-    const all=await Promise.all(urls.map(u=>fetch(u).then(r=>r.json()).catch(()=>({events:[]}))));
-    sportsEvents=all.flatMap(x=>x.events||[]).slice(0,10);
-    if(!sportsEvents.length){box.innerHTML='<div class="muted">No hay partidos activos.</div>';return;}
+    const feeds=[
+      {path:'basketball/nba',label:'NBA',hasDraw:false},
+      {path:'soccer/eng.1',label:'Premier',hasDraw:true},
+      {path:'soccer/mex.1',label:'Liga MX',hasDraw:true}
+    ];
+    const all=await Promise.all(feeds.map(f=>fetch(`https://site.api.espn.com/apis/site/v2/sports/${f.path}/scoreboard`).then(r=>r.json()).then(j=>(j.events||[]).slice(0,6).map(ev=>({...ev,__path:f.path,__league:f.label,__hasDraw:f.hasDraw}))).catch(()=>[])));
+    sportsEvents=all.flat().sort((a,b)=>{
+      const rank=s=>s==='in'?0:(s==='pre'?1:2);
+      return rank(a.status?.type?.state)-rank(b.status?.type?.state);
+    }).slice(0,14);
+    if(!sportsEvents.length){box.innerHTML='<div class="muted">No hay partidos activos ahora.</div>';return;}
     box.innerHTML=sportsEvents.map((e,idx)=>{
-      const comp=e.competitions[0],t1=comp.competitors[0],t2=comp.competitors[1];
+      const comp=e.competitions[0],home=comp.competitors.find(c=>c.homeAway==='home')||comp.competitors[0],away=comp.competitors.find(c=>c.homeAway==='away')||comp.competitors[1];
       const start=new Date(e.date),diffMin=Math.round((start-new Date())/60000);
-      const h1=t1.records?.[0]?.summary||'0-0',h2=t2.records?.[0]?.summary||'0-0';
-      const state=e.status?.type?.state||'pre',live=state==='in';
+      const hRec=home.records?.[0]?.summary||'0-0',aRec=away.records?.[0]?.summary||'0-0';
+      const st=e.status?.type?.state||'pre',live=st==='in',done=st==='post';
       const hora=start.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
-      const el1=t1.team.logo||'',el2=t2.team.logo||'';
-      const minLive=live?Math.max(0,Math.round((Date.now()-start.getTime())/60000)):0;
-      const s1=live?`${t1.score??''}-${t2.score??''}`:'';
+      const badgeCls=live?'ok':(done?'no':'warn');
+      const badgeTxt=live?'EN VIVO':(done?'FINALIZADO':'PRÓXIMO');
+      const score=(live||done)?`${home.score??0}-${away.score??0}`:'';
+      const detail=live?`En vivo ${score} · ${e.status?.type?.shortDetail||''}`:(done?`Final ${score} · ${e.status?.type?.shortDetail||'Final'}`:(diffMin>0?`Hora ${hora} · en ${diffMin} min`:`Hora ${hora}`));
       return `<div class="match-card" onclick="openMatchModal(${idx})">
-        <div class="row" style="justify-content:space-between">
-          <div class="row"><span class="team-badge"><img src="${el1}"></span><strong>${t1.team.displayName} (${h1})</strong></div>
-          <span class="badge ${live?'ok':'warn'}">${live?'EN VIVO':'PRÓXIMO'}</span>
-          <div class="row"><strong>${t2.team.displayName} (${h2})</strong><span class="team-badge"><img src="${el2}"></span></div>
+        <div class="row" style="justify-content:space-between;margin-bottom:4px">
+          <span class="muted" style="font-size:11px;font-weight:700">${e.__league}</span>
+          <span class="badge ${badgeCls}">${badgeTxt}</span>
         </div>
-        <div class="muted" style="margin-top:6px">Hora: ${hora} · ${live?'En vivo '+s1+' min '+minLive+"'":'Faltan '+diffMin+' min'} · Toca para análisis completo</div>
+        <div class="row" style="justify-content:space-between;flex-wrap:nowrap">
+          <div class="row" style="min-width:0;flex:1;flex-wrap:nowrap"><span class="team-badge"><img src="${home.team.logo||''}"></span><strong style="font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${home.team.shortDisplayName||home.team.displayName} (${hRec})</strong></div>
+          <span class="muted" style="font-size:11px;flex:none">vs</span>
+          <div class="row" style="min-width:0;flex:1;justify-content:flex-end;flex-wrap:nowrap"><strong style="font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${away.team.shortDisplayName||away.team.displayName} (${aRec})</strong><span class="team-badge"><img src="${away.team.logo||''}"></span></div>
+        </div>
+        <div class="muted" style="margin-top:5px">${detail} · Toca para análisis real</div>
       </div>`;
     }).join("");
   }catch{box.innerHTML='<div class="muted">Error cargando deportes.</div>';}
 }
 
 async function openMatchModal(idx){
-  const e=sportsEvents[idx],comp=e.competitions[0],t1=comp.competitors[0],t2=comp.competitors[1];
+  const e=sportsEvents[idx];if(!e)return;
+  const comp=e.competitions[0];
+  const home=comp.competitors.find(c=>c.homeAway==='home')||comp.competitors[0];
+  const away=comp.competitors.find(c=>c.homeAway==='away')||comp.competitors[1];
+  const path=e.__path||'basketball/nba',hasDraw=Boolean(e.__hasDraw);
+  const st=e.status?.type?.state||'pre',live=st==='in',done=st==='post';
+
   document.getElementById('teamModal').classList.remove('hidden');
-  document.getElementById('tmTitle').textContent=`${t1.team.displayName} vs ${t2.team.displayName}`;
-  document.getElementById('tmBody').innerHTML='<div class="glass muted">Cargando análisis del partido...</div>';
-  const path=e.season?.slug?.includes('nba')?'basketball/nba':(e.league?.slug?.includes('eng')?'soccer/eng.1':'soccer/mex.1');
-  const fetchRoster=async(team)=>{try{const r=await fetch(`https://site.api.espn.com/apis/site/v2/sports/${path}/teams/${team.id}/roster`);if(r.ok){const j=await r.json();return j.athletes||[];}}catch{}return[];};
-  const [ro1,ro2]=await Promise.all([fetchRoster(t1.team),fetchRoster(t2.team)]);
-  const stars=r=>r.slice(0,5).map(a=>`${a.fullName||a.displayName} (${a.position?.abbreviation||'—'})`).join(', ')||'Sin datos';
-  const inj=r=>{const list=r.filter(a=>a.injuries?.length).map(a=>a.fullName);return list.length?list.join(', '):'Sin bajas reportadas';};
-  const c1=t1.records?.[0]?.summary||'0-0',c2=t2.records?.[0]?.summary||'0-0';
-  const injCount1=(ro1||[]).filter(a=>a.injuries?.length).length, injCount2=(ro2||[]).filter(a=>a.injuries?.length).length;
-  let pLocal=55+Math.min(6,(injCount2-injCount1)*2)-injCount1*1.5;
-  pLocal=Math.max(30,Math.min(75,Math.round(pLocal)));
-  const pVisit=100-pLocal-12, pEmp=12;
-  const ai=`Análisis IA Pro:\n• ${t1.team.displayName} (${c1}) vs ${t2.team.displayName} (${c2})\n• Probabilidad estimada: Local ${pLocal}% · Empate ${pEmp}% · Visitante ${pVisit}%\n• Estrellas: ${stars(ro1)} / ${stars(ro2)}\n• Bajas: ${inj(ro1)} / ${inj(ro2)}\n• Recomendación: ${pLocal>pVisit?'Local tiene ventaja por localía y bajas del rival.':'Partido parejo, revisar bajas y alineación.'}`;
-  const verdict=`Ventaja: ${pLocal>pVisit?t1.team.displayName:t2.team.displayName} (${Math.max(pLocal,pVisit)}% real) · ${pLocal>pVisit?'EV+ local si el mercado paga a par':'EV+ visitante si el mercado paga a par'}`;
+  document.getElementById('tmTitle').textContent=`${home.team.displayName} vs ${away.team.displayName}`;
+  document.getElementById('tmBody').innerHTML='<div class="glass muted">Consultando líderes, bajas y cuotas en ESPN…</div>';
+
+  let sum=null;
+  try{
+    const r=await fetch(`https://site.api.espn.com/apis/site/v2/sports/${path}/summary?event=${e.id}`);
+    if(r.ok)sum=await r.json();
+  }catch{}
+
+  const findInj=(teamId)=>{
+    const grp=(sum?.injuries||[]).find(g=>String(g.team?.id)===String(teamId));
+    const list=(grp?.injuries||[]).map(x=>`${x.athlete?.shortName||x.athlete?.displayName||'Jugador'} (${x.status||'Baja'})`);
+    return {count:list.length,text:list.length?list.slice(0,5).join(', ')+(list.length>5?` +${list.length-5} más`:''):'Sin bajas reportadas'};
+  };
+  const findLeaders=(teamId)=>{
+    const grp=(sum?.leaders||[]).find(g=>String(g.team?.id)===String(teamId));
+    const items=[];
+    (grp?.leaders||[]).slice(0,3).forEach(cat=>{
+      const top=cat.leaders?.[0];
+      if(top?.athlete)items.push(`${cat.displayName||cat.name}: ${top.athlete.shortName||top.athlete.displayName} (${top.displayValue||''})`);
+    });
+    return items.length?items.join(' · '):'Sin líderes publicados aún';
+  };
+
+  const injH=findInj(home.team.id),injA=findInj(away.team.id);
+  const leadH=findLeaders(home.team.id),leadA=findLeaders(away.team.id);
+  const recH=home.records?.find(r=>r.type==='total')?.summary||home.records?.[0]?.summary||'0-0';
+  const recA=away.records?.find(r=>r.type==='total')?.summary||away.records?.[0]?.summary||'0-0';
+  const splitH=home.records?.find(r=>r.type==='home')?.summary||'';
+  const splitA=away.records?.find(r=>r.type==='road')?.summary||'';
+
+  // Probabilidades reales: 1) ESPN pickcenter odds (sin margen), 2) winprobability si en vivo/final, 3) récord + localía
+  const pick=(sum?.pickcenter||[])[0];
+  let probSource='Récord + localía',pHome=50,pAway=50,pDraw=0,oddsLine='';
+  const mlH=pick?.homeTeamOdds?.moneyLine,mlA=pick?.awayTeamOdds?.moneyLine;
+  const wpLast=(sum?.winprobability||[]).slice(-1)[0];
+  if((live||done)&&wpLast&&typeof wpLast.homeWinPercentage==='number'){
+    pHome=Math.round(wpLast.homeWinPercentage*100);
+    pDraw=hasDraw?Math.round((wpLast.tiePercentage||0)*100):0;
+    pAway=Math.max(0,100-pHome-pDraw);
+    probSource=done?'Resultado final (ESPN)':'Win Prob. en vivo (ESPN)';
+  }else if(mlH!=null&&mlA!=null){
+    const rawH=americanToProb(mlH),rawA=americanToProb(mlA);
+    if(rawH&&rawA){
+      const tot=rawH+rawA;
+      if(hasDraw){
+        pDraw=26;
+        pHome=Math.round((rawH/tot)*(100-pDraw));
+        pAway=Math.max(0,100-pHome-pDraw);
+      }else{
+        pHome=Math.round((rawH/tot)*100);
+        pAway=100-pHome;
+      }
+      probSource='Cuotas de mercado (ESPN)';
+    }
+  }else{
+    const wH=recWinPct(recH)??0.5,wA=recWinPct(recA)??0.5;
+    const base=50+(wH-wA)*50+(hasDraw?6:4)+(injA.count-injH.count)*1.8;
+    if(hasDraw){pDraw=25;pHome=Math.max(20,Math.min(62,Math.round(base*0.75)));pAway=100-pHome-pDraw;}
+    else{pHome=Math.max(18,Math.min(82,Math.round(base)));pAway=100-pHome;}
+  }
+  if(pick){
+    const parts=[];
+    if(pick.details)parts.push(`Línea: ${pick.details}`);
+    if(pick.overUnder)parts.push(`O/U: ${pick.overUnder}`);
+    if(mlH!=null&&mlA!=null)parts.push(`ML: ${mlH>0?'+':''}${mlH} / ${mlA>0?'+':''}${mlA}`);
+    oddsLine=parts.join(' · ');
+  }
+
+  const scoreTxt=(live||done)?`Marcador: ${home.score??0} - ${away.score??0} (${e.status?.type?.shortDetail||''})`:`Inicio: ${new Date(e.date).toLocaleString()}`;
+  const fav=pHome>=pAway?home.team.displayName:away.team.displayName;
+  const favP=Math.max(pHome,pAway);
+  const verdict=done
+    ?`Partido FINALIZADO (${home.score??0}-${away.score??0}). Ganó ${(+home.score>+away.score)?home.team.displayName:((+away.score>+home.score)?away.team.displayName:'Empate')}.`
+    :`Ventaja estimada: ${fav} (${favP}% · fuente: ${probSource}). ${hasDraw?`Empate estimado: ${pDraw}%.`:'Sin empate en NBA.'} Revisa bajas antes de entrar.`;
+
+  const aiLines=[
+    `${e.__league} · ${scoreTxt}`,
+    `Probabilidad (${probSource}): ${home.team.shortDisplayName||home.team.displayName} ${pHome}%${hasDraw?` · Empate ${pDraw}%`:''} · ${away.team.shortDisplayName||away.team.displayName} ${pAway}%`,
+    oddsLine?`Mercado ESPN: ${oddsLine}`:null,
+    `Bajas: ${home.team.shortDisplayName||'Local'} (${injH.count}) vs ${away.team.shortDisplayName||'Visita'} (${injA.count})`
+  ].filter(Boolean).join('\n');
+
   document.getElementById('tmBody').innerHTML=`
-    <div class="glass"><img src="${t1.team.logo||''}" style="width:40px"><strong>${t1.team.displayName}</strong> <span class="badge ok">Local ${pLocal}%</span><div class="muted">Récord: ${c1}</div><div class="muted">Estrellas: ${stars(ro1)}</div><div class="muted">Lesionados: ${inj(ro1)}</div></div>
-    <div class="glass"><img src="${t2.team.logo||''}" style="width:40px"><strong>${t2.team.displayName}</strong> <span class="badge no">Visitante ${pVisit}%</span><div class="muted">Récord: ${c2}</div><div class="muted">Estrellas: ${stars(ro2)}</div><div class="muted">Lesionados: ${inj(ro2)}</div></div>
-    <div class="glass"><strong>Resumen IA</strong><div class="muted" style="margin-top:6px;white-space:pre-line">${ai}</div></div>
-    <div class="verdict-box"><strong>Veredicto</strong><div class="muted" style="margin-top:6px">${verdict}</div></div>`;
+    <div class="glass">
+      <div class="row" style="justify-content:space-between">
+        <div class="row"><img src="${home.team.logo||''}" style="width:36px;height:36px;object-fit:contain"><strong>${home.team.displayName}</strong></div>
+        <span class="badge ok">Local ${pHome}%</span>
+      </div>
+      <div class="sport-meta">Récord: <strong>${recH}</strong>${splitH?` · Casa: ${splitH}`:''}${(live||done)?` · Pts: <strong>${home.score??0}</strong>`:''}</div>
+      <div class="sport-meta">Líderes: ${leadH}</div>
+      <div class="sport-meta">Lesionados (${injH.count}): ${injH.text}</div>
+    </div>
+    <div class="glass">
+      <div class="row" style="justify-content:space-between">
+        <div class="row"><img src="${away.team.logo||''}" style="width:36px;height:36px;object-fit:contain"><strong>${away.team.displayName}</strong></div>
+        <span class="badge no">Visita ${pAway}%</span>
+      </div>
+      <div class="sport-meta">Récord: <strong>${recA}</strong>${splitA?` · Fuera: ${splitA}`:''}${(live||done)?` · Pts: <strong>${away.score??0}</strong>`:''}</div>
+      <div class="sport-meta">Líderes: ${leadA}</div>
+      <div class="sport-meta">Lesionados (${injA.count}): ${injA.text}</div>
+    </div>
+    <div class="glass">
+      <strong>Resumen IA (${probSource})</strong>
+      ${oddsLine?`<div><span class="odds-pill">${oddsLine}</span></div>`:''}
+      <div class="muted" style="margin-top:6px;white-space:pre-line;line-height:1.5">${aiLines}</div>
+    </div>
+    <div class="verdict-box"><strong>Veredicto</strong><div class="muted" style="margin-top:4px;line-height:1.45">${verdict}</div></div>`;
 }
 function closeTeamModal(){document.getElementById('teamModal').classList.add('hidden');}
 
@@ -1777,7 +1987,7 @@ async function bgMonitorTick(){
       for(const sym of BG_COINS){
         try{
           const raw=await apiSpot(`/klines?symbol=${sym}&interval=${iv}&limit=36`);
-          const k=raw.map(x=>[+x[0],+x[1],+x[4],+x[2],+x[3],+x[5]]);
+          const k=raw.map(x=>[+x[0],+x[1],+x[4],+x[2],+x[3],+x[5],+x[9]]);
           if(k.length<25)continue;
           // 1) Resolver pendientes de este par y temporalidad
           const lastTs=k[k.length-1][0];
@@ -1788,15 +1998,19 @@ async function bgMonitorTick(){
             if(!candle||candle[0]===lastTs)return;
             const openC=+candle[1],closeC=+candle[2];
             const win=(h.dir==='SUBIR'&&closeC>openC)||(h.dir==='BAJAR'&&closeC<openC);
-            h.status=win?'win':'lose';h.close=closeC;h.delta=closeC-openC;changed=true;
+            h.status=win?'win':'lose';h.close=closeC;h.delta=closeC-openC;
+            if(h.sim&&h.manual==null){
+              const st=h.simStake||recommendedStake(),od=(h.simOdds||riskCfg.evOdds)/100;
+              h.manual=+(win?st*(1/od-1):-st).toFixed(2);
+            }
+            changed=true;
           });
           if(changed){
             localStorage.setItem(HISTORY_KEY,JSON.stringify(signalHistory));
             if(iv==='5m')renderTodayEntries(); else updateTfStats(iv);
             updateGuardBanner();
           }
-          // 2) Evaluar señal nueva en ventana de cierre (no duplicar la vista activa si no hace falta)
-          if(guard.blocked)continue;
+          // 2) Evaluar señal nueva en ventana de cierre
           const c=k[k.length-1],open=+c[1],last=+c[2],diff=last-open;
           const left=Math.max(1,Math.min(W,(+c[0]/1000+W)-Date.now()/1000));
           const ds=[];for(let i=Math.max(1,k.length-31);i<k.length-1;i++)ds.push(+k[i][2]-+k[i-1][2]);
@@ -1805,7 +2019,11 @@ async function bgMonitorTick(){
           const conf=Math.round(Math.max(pUp,1-pUp)*100);
           const dir=pUp>=0.5?'SUBIR':'BAJAR';
           const haz=detectMarketHazard(k,last,open,s,left/W);
-          if(haz.hazard)continue;
+          if(iv==='5m'){
+            window.__bgBest=window.__bgBest||{};
+            window.__bgBest[sym]={sym,dir,conf,left:Math.round(left),hazard:haz.hazard,t:Date.now()};
+          }
+          if(guard.blocked||haz.hazard)continue;
           const [wMin,wMax]=conf>=85?effectiveWindow(W,true):alertWindowSec(W);
           const inWin=(left>=wMin&&left<=wMax)||(left>=alertWindowSec(W)[0]&&left<=alertWindowSec(W)[1]);
           if(conf>=75&&inWin&&left>=15&&!signalHistory.some(h=>h.candleStart===c[0]&&h.sym===sym&&h.iv===iv)){
@@ -1824,19 +2042,124 @@ async function bgMonitorTick(){
 }
 setInterval(bgMonitorTick,12000);
 
-let aiOpen=false;
-function toggleAI(){aiOpen=!aiOpen;document.getElementById('aiPanel').style.display=aiOpen?'block':'none';if(aiOpen)updateAI();}
+let aiOpen=false,lastAiAnswer='',aiCustomMsg='';
+function toggleAI(force){
+  aiOpen=typeof force==='boolean'?force:!aiOpen;
+  document.getElementById('aiPanel').style.display=aiOpen?'block':'none';
+  if(aiOpen){aiCustomMsg='';updateAI();}
+}
+function bestLiveOpportunity(){
+  const snap=window.__bgBest||{};
+  const items=Object.values(snap).filter(x=>Date.now()-x.t<90000);
+  if(items.length){
+    items.sort((a,b)=>(a.hazard?0:1)-(b.hazard?0:1)||b.conf-a.conf);
+    return items[0];
+  }
+  const q=window.__quickOut?.[0];
+  if(q){
+    const p=Math.max(q.pUp,1-q.pUp);
+    return {sym:q.sym,dir:q.pUp>=0.5?'SUBIR':'BAJAR',conf:Math.round(p*100),hazard:false};
+  }
+  return null;
+}
+function buildAiContext(){
+  const today=new Date().toDateString();
+  const list=signalHistory.filter(e=>new Date(e.t).toDateString()===today&&e.iv==='5m');
+  const w=list.filter(e=>e.status==='win').length,l=list.filter(e=>e.status==='lose').length;
+  const pnl=list.reduce((s,e)=>s+(e.manual!=null?e.manual:0),0);
+  const guard=evaluateRiskGuard();
+  const best=bestLiveOpportunity();
+  const tf=activeTf(),sym=getActiveSym();
+  const kArr=(currentView==='view-15m'||currentView==='view-1h'||currentView==='view-1d')?(tfState[tf]?.k||[]):pk;
+  let curSig='Cargando...',evTxt='',indTxt='',canEnter=false,dir='SUBIR',conf=50,maxOdds=50;
+  if(kArr&&kArr.length>=20){
+    const W=activeWinSec(),c=kArr[kArr.length-1],open=+c[1],last=+c[2],diff=last-open;
+    const left=Math.max(1,Math.min(W,(+c[0]/1000+W)-Date.now()/1000));
+    const ds=[];for(let i=Math.max(1,kArr.length-31);i<kArr.length-1;i++)ds.push(+kArr[i][2]-+kArr[i-1][2]);
+    const s=Math.sqrt(ds.reduce((a,v)=>a+v*v,0)/Math.max(1,ds.length))||Math.max(open*0.0002,1e-6);
+    const pUp=Math.min(.99,Math.max(.01,Phi(diff/(s*Math.sqrt(left/W)))));
+    dir=pUp>=0.5?'SUBIR':'BAJAR';
+    conf=Math.round(Math.max(pUp,1-pUp)*100);
+    const ind=calcIndicators(kArr,W);
+    const ev=calcEvInfo(pUp,dir);
+    maxOdds=ev.maxOdds;
+    const haz=detectMarketHazard(kArr,last,open,s,left/W);
+    canEnter=!guard.blocked&&!haz.hazard&&conf>=70&&ev.status==='OK'&&left>=15;
+    curSig=`${dir} ${conf}% en ${sym.replace('USDT','')} (${tf}, cierra ${Math.floor(left/60)}:${String(Math.round(left%60)).padStart(2,'0')})`;
+    evTxt=`Cuota ref ${ev.mktPct.toFixed(0)}% · Máx ≤${ev.maxOdds}% · EV ${ev.ev>=0?'+':''}$${ev.ev.toFixed(2)} (${ev.status})`;
+    indTxt=`RSI ${ind.rsi.toFixed(0)} · ADX ${ind.adx.toFixed(0)} · Vol ${ind.volRel.toFixed(2)}x${ind.takerBuyPct!=null?` · TakerBuy ${ind.takerBuyPct.toFixed(0)}%`:''}`;
+  }
+  return {today,list,w,l,pnl,guard,best,tf,sym,curSig,evTxt,indTxt,canEnter,dir,conf,maxOdds};
+}
 function updateAI(){
   if(!aiOpen)return;
+  if(aiCustomMsg){document.getElementById('aiText').textContent=aiCustomMsg;lastAiAnswer=aiCustomMsg;return;}
+  const ctx=buildAiContext();
   let msg='';
-  if(currentView==='view-bot'){const n=Object.keys(activeBots).length,keys=Object.keys(activeBots),totalPnl=keys.reduce((s,k)=>s+(activeBots[k].pnl||0),0);msg=`🤖 Bot en producción: ${n} activo(s).\nPnL total: ${totalPnl>=0?'+':''}${totalPnl.toFixed(2)} USDT.\n`+(keys.length?keys.map(k=>`• ${k}: ${activeBots[k].dir} PnL ${(activeBots[k].pnl||0).toFixed(2)}`).join('\n'):'Busca una moneda y configura tu primer bot.');}
-  else if(currentView==='view-signals'){const b=document.getElementById('signalBadge').textContent,q=window.__quickOut?.[0];msg=`📊 Señal actual: ${b} en ${psym.replace('USDT','')} (${ivString()}).\n`+(q?`• Mejor oportunidad rápida: ${q.base} ${Math.round(Math.max(q.pUp,1-q.pUp)*100)}%.\n`:'')+`• Entradas hoy: ${signalHistory.filter(e=>new Date(e.t).toDateString()===new Date().toDateString()).length}`;}
-  else if(currentView==='view-15m'||currentView==='view-1h'||currentView==='view-1d'){msg=`Ventana ${currentView.replace('view-','')} activa con su propia gráfica, indicadores e historial.`;}
-  else if(currentView==='view-sports'){const e=sportsEvents[0];if(e){const c=e.competitions[0],a=c.competitors[0],b=c.competitors[1];msg=`⚽ Partido destacado:\n${a.team.displayName} (${a.records?.[0]?.summary||'0-0'}) vs ${b.team.displayName} (${b.records?.[0]?.summary||'0-0'}).\nVentaja local 58%.\nToca el partido para ver ficha completa con estrellas y bajas.`;}else msg='No hay partidos activos.';}
-  else msg='Central de avisos en vivo.';
+  if(currentView==='view-bot'){
+    const n=Object.keys(activeBots).length,keys=Object.keys(activeBots),totalPnl=keys.reduce((s,k)=>s+(activeBots[k].pnl||0),0);
+    msg=`🤖 Bots activos: ${n} · PnL ${totalPnl>=0?'+':''}${totalPnl.toFixed(2)} USDT.\n`+(keys.length?keys.map(k=>`• ${k}: ${activeBots[k].dir} PnL ${(activeBots[k].pnl||0).toFixed(2)}`).join('\n'):'Toca "Buscar la mejor moneda" para configurar un Grid.');
+  }else if(currentView==='view-sports'){
+    const e=sportsEvents.find(x=>x.status?.type?.state==='in')||sportsEvents[0];
+    if(e){
+      const c=e.competitions[0],h=c.competitors.find(x=>x.homeAway==='home')||c.competitors[0],a=c.competitors.find(x=>x.homeAway==='away')||c.competitors[1];
+      const st=e.status?.type?.state==='in'?'EN VIVO':(e.status?.type?.state==='post'?'FINALIZADO':'PRÓXIMO');
+      msg=`🏀 ${e.__league||'Partido'} (${st})\n${h.team.displayName} (${h.records?.[0]?.summary||'0-0'}) vs ${a.team.displayName} (${a.records?.[0]?.summary||'0-0'})\nToca el partido para ver líderes, lesionados y cuotas reales de ESPN.`;
+    }else msg='No hay partidos cargados. Toca Actualizar.';
+  }else{
+    msg=`📊 ${ctx.curSig}\n`
+      +(ctx.evTxt?`• ${ctx.evTxt}\n`:'')
+      +(ctx.indTxt?`• ${ctx.indTxt}\n`:'')
+      +(ctx.guard.blocked?`• ${ctx.guard.msg}\n`:(ctx.canEnter?`• Veredicto: ✅ Condiciones alineadas (monto $${recommendedStake().toFixed(2)})\n`:'• Veredicto: ⏸️ Esperar mejor entrada / cuota\n'))
+      +(ctx.best?`• Mejor par 5m: ${ctx.best.sym.replace('USDT','')} ${ctx.best.dir} ${ctx.best.conf}%${ctx.best.hazard?' (riesgoso)':''}\n`:'')
+      +`• Hoy 5m: ${ctx.w}G-${ctx.l}P · PnL ${ctx.pnl>=0?'+':''}$${ctx.pnl.toFixed(2)}`;
+  }
   document.getElementById('aiText').textContent=msg;
+  lastAiAnswer=msg;
+}
+function askAI(q){
+  const ctx=buildAiContext();
+  if(q==='entrar'){
+    aiCustomMsg=ctx.guard.blocked?`No entres: ${ctx.guard.msg}`
+      :(ctx.canEnter?`✅ Sí hay luz verde en ${ctx.sym.replace('USDT','')} ${ctx.tf} (${ctx.dir} ${ctx.conf}%).\n${ctx.evTxt}\nUsa monto fijo $${recommendedStake().toFixed(2)} sin martingala.`
+      :`⏸️ Mejor ESPERA.\nSeñal: ${ctx.curSig}\n${ctx.evTxt||'Revisa que la cuota sea ≤ máx EV+ y que no haya riesgo.'}`);
+  }else if(q==='hoy'){
+    const wr=(ctx.w+ctx.l)?Math.round(ctx.w/(ctx.w+ctx.l)*100):0;
+    aiCustomMsg=`📅 Resumen hoy (5m)\n• Aciertos: ${ctx.w} · Fallos: ${ctx.l} (${wr}% WR)\n• PnL registrado/simulado: ${ctx.pnl>=0?'+':''}$${ctx.pnl.toFixed(2)} USDT\n• Límite diario: −$${riskCfg.stop.toFixed(2)} USDT`;
+  }else if(q==='horario'){
+    const closed=ctx.list.filter(e=>e.status==='win'||e.status==='lose');
+    const byH={};
+    closed.forEach(e=>{const h=String(new Date(e.t).getHours()).padStart(2,'0')+'h';byH[h]=byH[h]||{w:0,l:0};if(e.status==='win')byH[h].w++;else byH[h].l++;});
+    const rows=Object.keys(byH).sort().map(h=>`${h}: ${byH[h].w}G-${byH[h].l}P (${Math.round(byH[h].w/(byH[h].w+byH[h].l)*100)}%)`);
+    aiCustomMsg=rows.length?`🕒 Aciertos por hora hoy:\n${rows.join('\n')}`:'Aún no hay suficientes cierres hoy para analizar horarios.';
+  }else if(q==='mejor'){
+    const b=ctx.best;
+    aiCustomMsg=b?`⭐ Mejor par 5m ahora: ${b.sym.replace('USDT','')} · ${b.dir} ${b.conf}%${b.hazard?' (⚠️ mercado riesgoso)':''}.\nCuota máx. EV+: ≤ ${Math.max(5,b.conf-riskCfg.minEdge)}%`:'Escaneando BTC, ETH y BNB… toca Escanear.';
+  }
+  document.getElementById('aiText').textContent=aiCustomMsg;
+  lastAiAnswer=aiCustomMsg;
+}
+function speakCurrentAI(){if(lastAiAnswer)speak(lastAiAnswer.replace(/[•📊✅⏸️⚠️⭐📅🕒🤖🏀]/g,''));}
+async function aiRefreshNow(){
+  aiCustomMsg='';
+  document.getElementById('aiText').textContent='Escaneando BTC, ETH y BNB en vivo…';
+  bgLastCheck['5m']=0;
+  await bgMonitorTick();
+  await analizarIA();
+  updateAI();
 }
 setInterval(updateAI,5000);
+
+// Manejador del botón "Atrás" de Android (llamado desde MainActivity.onBackPressed)
+window.handleAndroidBack=function(){
+  const cm=document.getElementById('chartModal');
+  if(cm&&!cm.classList.contains('hidden')){closeChartModal();return true;}
+  const tm=document.getElementById('teamModal');
+  if(tm&&!tm.classList.contains('hidden')){closeTeamModal();return true;}
+  if(aiOpen){toggleAI(false);return true;}
+  if(currentView!=='view-signals'){showView('view-signals');return true;}
+  return false;
+};
 
 function iniciarApp(){loadRiskInputs();updateGuardBanner();resumeBots();iniciarPred();analizarIA();actualizarRiesgo();renderTodayEntries();actualizarTopCoins();renderActiveBots();renderGridHistory();checkVolatility();checkDailyReset();updateAiTimerLabel();computeScalpAndRender();setInterval(analizarIA,120000);setInterval(actualizarTopCoins,8000);}
 const savedUser=localStorage.getItem(SESSION_KEY);

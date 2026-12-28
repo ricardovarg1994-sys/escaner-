@@ -56,9 +56,29 @@ public class MainActivity extends Activity {
             }
         });
 
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         createNotificationChannel();
         requestNotifPermission();
         web.loadUrl("file:///android_asset/index.html");
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (web != null) {
+            web.evaluateJavascript(
+                "(window.handleAndroidBack && window.handleAndroidBack()) ? 'handled' : 'exit'",
+                res -> {
+                    if (res == null || !res.contains("handled")) {
+                        runOnUiThread(() -> {
+                            if (web.canGoBack()) web.goBack();
+                            else MainActivity.super.onBackPressed();
+                        });
+                    }
+                }
+            );
+        } else {
+            super.onBackPressed();
+        }
     }
 
     private void createNotificationChannel() {
