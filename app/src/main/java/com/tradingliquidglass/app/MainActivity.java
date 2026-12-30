@@ -59,7 +59,34 @@ public class MainActivity extends Activity {
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         createNotificationChannel();
         requestNotifPermission();
+        startLiveMonitor();
         web.loadUrl("file:///android_asset/index.html");
+    }
+
+    private void startLiveMonitor() {
+        try {
+            if (Build.VERSION.SDK_INT >= 33 &&
+                ContextCompat.checkSelfPermission(this, "android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
+                return;
+            }
+            android.content.Intent i = new android.content.Intent(this, LiveMonitorService.class);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(i);
+            else startService(i);
+        } catch (Exception ignored) {}
+    }
+
+    private void stopLiveMonitor() {
+        try {
+            stopService(new android.content.Intent(this, LiveMonitorService.class));
+        } catch (Exception ignored) {}
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_NOTIF && grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            startLiveMonitor();
+        }
     }
 
     @Override
@@ -138,6 +165,38 @@ public class MainActivity extends Activity {
                 } catch (Exception ignored) {}
                 showNativeNotification(t, m, bmp);
             });
+        }
+
+        @JavascriptInterface
+        public void setLiveMonitor(boolean on) {
+            runOnUiThread(() -> {
+                if (on) startLiveMonitor();
+                else stopLiveMonitor();
+            });
+        }
+
+        @JavascriptInterface
+        public String httpGet(String urlStr) {
+            // Solo permite endpoints públicos HTTPS para evitar CORS en Acciones/Deportes
+            if (urlStr == null || !urlStr.startsWith("https://")) return "";
+            java.net.HttpURLConnection conn = null;
+            try {
+                conn = (java.net.HttpURLConnection) new java.net.URL(urlStr).openConnection();
+                conn.setConnectTimeout(6000);
+                conn.setReadTimeout(6000);
+                conn.setRequestProperty("User-Agent", "Mozilla/5.0");
+                if (conn.getResponseCode() < 200 || conn.getResponseCode() >= 300) return "";
+                java.io.BufferedReader br = new java.io.BufferedReader(new java.io.InputStreamReader(conn.getInputStream()));
+                StringBuilder sb = new StringBuilder();
+                String line;
+                while ((line = br.readLine()) != null) sb.append(line);
+                br.close();
+                return sb.toString();
+            } catch (Exception e) {
+                return "";
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
         }
 
         @JavascriptInterface public void minimize() { runOnUiThread(() -> moveTaskToBack(true)); }

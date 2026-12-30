@@ -429,7 +429,9 @@ canvas{width:100%;border-radius:14px;background:#080c13;border:1px solid var(--b
       <div class="row" style="margin-bottom:8px">
         <button id="btnNotif" class="primary">Activar Notificaciones Push</button>
         <button id="btnVoice" class="green">Voz: ON</button>
+        <button id="btnLiveMon" class="green" onclick="toggleLiveMonitor()">📲 Barra 5m: ON</button>
       </div>
+      <p class="muted" style="margin:0 0 6px;font-size:11.5px">En el APK mantiene una notificación activa silenciosa con <strong>BTC, ETH y BNB</strong> (rango 5m y si entrar o no) aunque estés en Binance o con pantalla apagada.</p>
       <ul id="alertList" class="muted" style="padding-left:16px"><li>Filtro neutral activado (<70%).</li></ul>
       <button id="btnLogout" class="danger" style="margin-top:10px">Cerrar sesión</button>
     </div>
@@ -1102,34 +1104,103 @@ async function analizarIA(){
   resolverPendientes();
 }
 
+async function fetchJsonSmart(url){
+  // 1) En APK Android usa puente nativo sin CORS (instantáneo y fiable)
+  try{
+    if(window.Android&&Android.httpGet){
+      const txt=Android.httpGet(url);
+      if(txt&&txt.startsWith('{'))return JSON.parse(txt);
+    }
+  }catch{}
+  // 2) En navegador web intenta directo y luego proxies CORS
+  const tries=[url,"https://corsproxy.io/?"+encodeURIComponent(url),PROXY+encodeURIComponent(url)];
+  let lastErr;
+  for(const u of tries){
+    try{
+      const r=await fetch(u);
+      if(r.ok)return await r.json();
+      lastErr=new Error("HTTP "+r.status);
+    }catch(e){lastErr=e;}
+  }
+  throw lastErr||new Error("Sin datos");
+}
+let liveMonitorOn=localStorage.getItem('tlg_live_mon')!=='0';
+function toggleLiveMonitor(){
+  liveMonitorOn=!liveMonitorOn;
+  localStorage.setItem('tlg_live_mon',liveMonitorOn?'1':'0');
+  const b=document.getElementById('btnLiveMon');
+  if(b){b.textContent='📲 Barra 5m: '+(liveMonitorOn?'ON':'OFF');b.className=liveMonitorOn?'green':'danger';}
+  try{if(window.Android&&Android.setLiveMonitor)Android.setLiveMonitor(liveMonitorOn);}catch{}
+}
 const STOCK_LOGOS={AAPL:"https://logo.clearbit.com/apple.com",MSFT:"https://logo.clearbit.com/microsoft.com",NVDA:"https://logo.clearbit.com/nvidia.com",META:"https://logo.clearbit.com/meta.com",AMZN:"https://logo.clearbit.com/amazon.com",AVGO:"https://logo.clearbit.com/broadcom.com",MU:"https://logo.clearbit.com/micron.com",SNDK:"https://logo.clearbit.com/westerndigital.com",QQQ:"https://logo.clearbit.com/invesco.com",SPY:"https://logo.clearbit.com/ssga.com",SPCX:"https://logo.clearbit.com/spacex.com"};
+let __stockCache={};
+function simulateStock15m(t){
+  const x=__stockCache[t];if(!x)return;
+  const dir=x.pUp>=0.5?'SUBIR':'BAJAR',conf=Math.round(Math.max(x.pUp,1-x.pUp)*100);
+  const stake=recommendedStake(),odds=Math.max(5,Math.min(99,riskCfg.evOdds));
+  signalHistory.unshift({t:Date.now(),candleStart:x.barT||Date.now(),sym:t,iv:'15m',dir,conf,open:x.open,maxOdds:Math.max(5,conf-riskCfg.minEdge),sim:true,simOdds:odds,simStake:stake,status:'pending',manual:null});
+  if(signalHistory.length>120)signalHistory.pop();
+  localStorage.setItem(HISTORY_KEY,JSON.stringify(signalHistory));
+  alert(`🧪 Acción simulada: ${t} 15m ${dir} (${conf}%) · Superar $${x.open.toFixed(2)} · $${stake.toFixed(2)} a cuota ${odds}%`);
+}
 async function analizarAcciones15m(){
-  const tickers=["SPCX","MSFT","SNDK","AVGO","SPY","AMZN","MU","QQQ","NVDA","META"],out=[];
+  const tickers=["NVDA","MSFT","SPY","QQQ","META","AMZN","AVGO","MU","SNDK","SPCX"],out=[];
   await Promise.all(tickers.map(async t=>{
     try{
-      const url=`https://query1.finance.yahoo.com/v8/finance/chart/${t}?interval=15m&range=1d`;
-      const r=await fetch(PROXY+encodeURIComponent(url));const j=await r.json();
-      const res=j.chart.result[0],meta=res.meta,q=res.indicators.quote[0],closes=q.close.filter(v=>v!=null);
-      const last=meta.regularMarketPrice||closes[closes.length-1];
-      const prevClose=meta.chartPreviousClose||closes[closes.length-2]||last;
-      const open=closes[closes.length-1]||prevClose;
-      const diff=last-prevClose,pct=(diff/prevClose)*100;
-      const ret=[];for(let i=1;i<closes.length;i++)ret.push(closes[i]-closes[i-1]);
-      const sigma=Math.sqrt(ret.reduce((s,v)=>s+v*v,0)/Math.max(1,ret.length))||0.01;
-      const left=Math.max(1,900-Math.floor(Date.now()/1000)%900);
-      const pUp=Math.min(.99,Math.max(.01,Phi((last-open)/(sigma*Math.sqrt(left/900)))));
-      out.push({t,last,open,prevClose,diff,pct,pUp,closes:closes.slice(-30)});
+      const url=`https://query1.finance.yahoo.com/v8/finance/chart/${t}?interval=15m&range=1d&includePrePost=true`;
+      const j=await fetchJsonSmart(url);
+      const res=j.chart.result[0],meta=res.meta,q=res.indicators.quote[0],ts=res.timestamp||[];
+      const bars=[];
+      for(let i=0;i<ts.length;i++){
+        if(q.open[i]!=null&&q.close[i]!=null&&q.high[i]!=null&&q.low[i]!=null){
+          bars.push([ts[i]*1000,+q.open[i],+q.close[i],+q.high[i],+q.low[i],+(q.volume[i]||0)]);
+        }
+      }
+      if(bars.length<5)return;
+      const cur=bars[bars.length-1];
+      const barAgeSec=Math.max(0,Date.now()/1000-cur[0]/1000);
+      const regState=meta.regularMarketTime&&(Date.now()/1000-meta.regularMarketTime)<1200?'ABIERTO':(barAgeSec<1200?'EXTENDIDO':'CERRADO');
+      const open=+cur[1]; // Apertura real de la vela 15m actual (Superar)
+      const last=+cur[2]; // Último precio real de la vela 15m actual
+      const prevDay=meta.chartPreviousClose||open;
+      const diff=last-open,pct=open?(diff/open)*100:0;
+      const closes=bars.map(b=>b[2]);
+      const ind=calcIndicators(bars,900);
+      const ds=[];for(let i=Math.max(1,bars.length-21);i<bars.length-1;i++)ds.push(bars[i][2]-bars[i-1][2]);
+      const sigma=Math.sqrt(ds.reduce((s,v)=>s+v*v,0)/Math.max(1,ds.length))||Math.max(open*0.001,0.01);
+      const left=Math.max(15,900-(Math.floor(Date.now()/1000)%900));
+      const pUp=Math.min(.99,Math.max(.01,Phi(diff/(sigma*Math.sqrt(left/900)))));
+      const item={t,last,open,prevDay,diff,pct,pUp,ind,regState,barT:cur[0],closes:closes.slice(-28)};
+      __stockCache[t]=item;
+      out.push(item);
     }catch{}
   }));
-  if(!out.length){document.getElementById('stocksBox').innerHTML='<div class="muted">No se pudo conectar. Reintentando...</div>';return;}
+  const box=document.getElementById('stocksBox');if(!box)return;
+  if(!out.length){box.innerHTML='<div class="muted">No se pudo conectar con Yahoo Finance. Reintentando…</div>';return;}
   out.sort((a,b)=>Math.abs(b.pUp-.5)-Math.abs(a.pUp-.5));
-  document.getElementById('stocksBox').innerHTML=out.map(x=>{
-    const up=x.pUp>=.5,prob=Math.round((up?x.pUp:1-x.pUp)*100),cls=prob>=70?(up?"ok":"no"):"warn",txt=prob>=70?(up?"COMPRA":"VENTA"):"NO ENTRAR";
+  const head=`<div class="muted" style="font-size:11px;margin-bottom:6px">Precios reales de velas <strong>15m</strong> (Yahoo Finance · <strong>Superar = apertura 15m</strong>). El estado indica si el mercado está abierto, en horario extendido o cerrado.</div>`;
+  box.innerHTML=head+out.map(x=>{
+    const up=x.pUp>=.5,prob=Math.round((up?x.pUp:1-x.pUp)*100),dir=up?'SUBIR':'BAJAR';
+    const maxOdds=Math.max(5,Math.min(95,prob-riskCfg.minEdge));
+    const cls=x.regState==='CERRADO'?'warn':(prob>=70?(up?'ok':'no'):'warn');
+    const txt=x.regState==='CERRADO'?'CERRADO':(prob>=70?`${dir} ${prob}%`:`ESPERAR ${prob}%`);
     const color=x.diff>=0?'#86efac':'#fca5a5';
+    const stCol=x.regState==='ABIERTO'?'#86efac':(x.regState==='EXTENDIDO'?'#fde68a':'#94a3b8');
     const logo=STOCK_LOGOS[x.t]||`https://logo.clearbit.com/${x.t.toLowerCase()}.com`;
-    return `<div class="stock-row"><div class="stock-logo"><img src="${logo}" onerror="this.replaceWith(document.createTextNode('${x.t[0]}'))"></div><div style="flex:1"><strong>${x.t} <span class="muted">$${x.last.toFixed(2)}</span></strong><div class="muted">Superar $${x.prevClose.toFixed(2)} · <span style="color:${color}">${x.diff>=0?'+':'−'}$${Math.abs(x.diff).toFixed(2)} (${x.pct>=0?'+':'−'}${Math.abs(x.pct).toFixed(2)}%)</span></div></div><canvas class="stock-mini" data-stock="${x.t}" width="70" height="36"></canvas><span class="badge ${cls}">${txt} · ${prob}%</span></div>`;
+    return `<div class="stock-row" style="align-items:flex-start">
+      <div class="stock-logo"><img src="${logo}" onerror="this.replaceWith(document.createTextNode('${x.t[0]}'))"></div>
+      <div style="flex:1;min-width:0">
+        <div class="row" style="gap:5px"><strong>${x.t}</strong><span class="muted">$${x.last.toFixed(2)}</span><span style="font-size:10px;font-weight:700;color:${stCol}">● ${x.regState}</span></div>
+        <div class="muted" style="font-size:11px">Superar <strong>$${x.open.toFixed(2)}</strong> · <span style="color:${color}">${x.diff>=0?'+':'−'}$${Math.abs(x.diff).toFixed(2)} (${x.pct>=0?'+':'−'}${Math.abs(x.pct).toFixed(2)}%)</span></div>
+        <div class="muted" style="font-size:10.5px">RSI ${x.ind.rsi.toFixed(0)} · ${x.ind.tend} · máx≤${maxOdds}% <button type="button" class="ev-chip" style="padding:1px 6px;font-size:10px;margin-left:3px" onclick="simulateStock15m('${x.t}')">🧪 Simular</button></div>
+      </div>
+      <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px">
+        <canvas class="stock-mini" data-stock="${x.t}" width="64" height="28"></canvas>
+        <span class="badge ${cls}" style="font-size:10.5px">${txt}</span>
+      </div>
+    </div>`;
   }).join("");
-  out.forEach(x=>{const cv=document.querySelector(`canvas[data-stock="${x.t}"]`);if(!cv)return;const ctx=cv.getContext('2d');const arr=x.closes;if(arr.length<2)return;const hi=Math.max(...arr),lo=Math.min(...arr),pd=(hi-lo)||1;ctx.clearRect(0,0,70,36);ctx.strokeStyle=x.diff>=0?'#22c55e':'#ef4444';ctx.lineWidth=1.5;ctx.beginPath();arr.forEach((v,i)=>{const px=(i/(arr.length-1))*66+2,py=34-((v-lo)/pd)*30;i===0?ctx.moveTo(px,py):ctx.lineTo(px,py);});ctx.stroke();});
+  out.forEach(x=>{const cv=document.querySelector(`canvas[data-stock="${x.t}"]`);if(!cv)return;const ctx=cv.getContext('2d');const arr=x.closes;if(arr.length<2)return;const hi=Math.max(...arr),lo=Math.min(...arr),pd=(hi-lo)||1;ctx.clearRect(0,0,64,28);ctx.strokeStyle=x.diff>=0?'#22c55e':'#ef4444';ctx.lineWidth=1.5;ctx.beginPath();arr.forEach((v,i)=>{const px=(i/(arr.length-1))*60+2,py=26-((v-lo)/pd)*22;i===0?ctx.moveTo(px,py):ctx.lineTo(px,py);});ctx.stroke();});
 }
 
 let lastEarlyKey='',lastMarketState='',lastExhaustKey='',lastEvKey='';
@@ -1748,23 +1819,65 @@ async function cargarDeportes(){
   }catch{box.innerHTML='<div class="muted">Error cargando deportes.</div>';}
 }
 
+function calcSportEV(pHome,pAway,pDraw,homeName,awayName,hasDraw){
+  const side=document.getElementById('spEvSide')?.value||'home';
+  const odd=parseFloat(document.getElementById('spEvOdds')?.value||'1.90');
+  const stake=Math.max(1,parseFloat(document.getElementById('spEvStake')?.value||recommendedStake()));
+  const out=document.getElementById('spEvOut');if(!out)return;
+  if(!Number.isFinite(odd)||odd<=1.01){out.textContent='Ingresa una cuota decimal válida (ej. 1.90).';return;}
+  const p=(side==='home'?pHome:(side==='away'?pAway:pDraw))/100;
+  const implied=1/odd;
+  const ev=p*(stake*(odd-1))-(1-p)*stake;
+  const edgePts=(p-implied)*100;
+  const minOdd=p>0?(1/p):99;
+  const lbl=side==='home'?homeName:(side==='away'?awayName:'Empate');
+  const col=edgePts>=3?'#86efac':(ev>0?'#fde68a':'#fca5a5');
+  const tag=edgePts>=3?'🟢 EV+ APOSTAR':(ev>0?'🟡 MARGEN PEQUEÑO':'🔴 SIN VALOR — NO APOSTAR');
+  out.style.color=col;
+  out.textContent=`${tag} · ${lbl}: prob ${(p*100).toFixed(0)}% vs implícita ${(implied*100).toFixed(0)}% (${edgePts>=0?'+':''}${edgePts.toFixed(1)} pts) · EV ${ev>=0?'+':''}$${ev.toFixed(2)} · Cuota mín. justa: ${minOdd.toFixed(2)}`;
+}
+async function fetchTeamForm(path,teamId){
+  try{
+    const j=await fetchJsonSmart(`https://site.api.espn.com/apis/site/v2/sports/${path}/teams/${teamId}/schedule`);
+    const done=(j.events||[]).filter(ev=>ev.competitions?.[0]?.status?.type?.completed);
+    const last10=done.slice(-10);
+    if(!last10.length)return null;
+    let w=0,l=0,pf=0,pa=0;
+    const seq=[];
+    last10.forEach(ev=>{
+      const comp=ev.competitions[0];
+      const me=comp.competitors.find(t=>String(t.id)===String(teamId));
+      const opp=comp.competitors.find(t=>String(t.id)!==String(teamId));
+      if(!me||!opp)return;
+      const myS=parseFloat(me.score?.value??me.score?.displayValue??me.score??0);
+      const opS=parseFloat(opp.score?.value??opp.score?.displayValue??opp.score??0);
+      if(Number.isFinite(myS)&&Number.isFinite(opS)){pf+=myS;pa+=opS;}
+      if(me.winner===true){w++;seq.push('G');}else if(me.winner===false){l++;seq.push('P');}else{seq.push('E');}
+    });
+    const n=Math.max(1,last10.length);
+    return {w,l,n,seq:seq.slice(-5).join(' · '),avgF:(pf/n).toFixed(1),avgA:(pa/n).toFixed(1),net:((pf-pa)/n).toFixed(1),pct:(w+l)>0?w/(w+l):0.5};
+  }catch{return null;}
+}
 async function openMatchModal(idx){
   const e=sportsEvents[idx];if(!e)return;
   const comp=e.competitions[0];
   const home=comp.competitors.find(c=>c.homeAway==='home')||comp.competitors[0];
   const away=comp.competitors.find(c=>c.homeAway==='away')||comp.competitors[1];
   const path=e.__path||'basketball/nba',hasDraw=Boolean(e.__hasDraw);
+  const leagueSeg=path.split('/')[1]||'nba';
+  const sportSeg=path.split('/')[0]||'basketball';
   const st=e.status?.type?.state||'pre',live=st==='in',done=st==='post';
 
   document.getElementById('teamModal').classList.remove('hidden');
   document.getElementById('tmTitle').textContent=`${home.team.displayName} vs ${away.team.displayName}`;
-  document.getElementById('tmBody').innerHTML='<div class="glass muted">Consultando líderes, bajas y cuotas en ESPN…</div>';
+  document.getElementById('tmBody').innerHTML='<div class="glass muted">Consultando casas deportivas, forma L10, boxscore y bajas en ESPN…</div>';
 
-  let sum=null;
-  try{
-    const r=await fetch(`https://site.api.espn.com/apis/site/v2/sports/${path}/summary?event=${e.id}`);
-    if(r.ok)sum=await r.json();
-  }catch{}
+  const [sum,coreOdds,formH,formA]=await Promise.all([
+    fetchJsonSmart(`https://site.api.espn.com/apis/site/v2/sports/${path}/summary?event=${e.id}`).catch(()=>null),
+    fetchJsonSmart(`https://sports.core.api.espn.com/v2/sports/${sportSeg}/leagues/${leagueSeg}/events/${e.id}/competitions/${e.id}/odds`).catch(()=>null),
+    fetchTeamForm(path,home.team.id),
+    fetchTeamForm(path,away.team.id)
+  ]);
 
   const findInj=(teamId)=>{
     const grp=(sum?.injuries||[]).find(g=>String(g.team?.id)===String(teamId));
@@ -1788,65 +1901,106 @@ async function openMatchModal(idx){
   const splitH=home.records?.find(r=>r.type==='home')?.summary||'';
   const splitA=away.records?.find(r=>r.type==='road')?.summary||'';
 
-  // Probabilidades reales: 1) ESPN pickcenter odds (sin margen), 2) winprobability si en vivo/final, 3) récord + localía
-  const pick=(sum?.pickcenter||[])[0];
-  let probSource='Récord + localía',pHome=50,pAway=50,pDraw=0,oddsLine='';
-  const mlH=pick?.homeTeamOdds?.moneyLine,mlA=pick?.awayTeamOdds?.moneyLine;
+  // Consolidar TODAS las casas deportivas publicadas por ESPN (sin duplicar)
+  const booksMap={};
+  const addBook=(b)=>{
+    if(!b)return;
+    const name=b.provider?.name||'ESPN';
+    if(booksMap[name])return;
+    const mlH=b.homeTeamOdds?.moneyLine,mlA=b.awayTeamOdds?.moneyLine;
+    const rH=americanToProb(mlH),rA=americanToProb(mlA);
+    const nvH=(rH&&rA)?(rH/(rH+rA)):null;
+    booksMap[name]={name,details:b.details||'--',ou:b.overUnder||'--',mlH,mlA,nvH};
+  };
+  (sum?.pickcenter||[]).forEach(addBook);
+  (coreOdds?.items||[]).forEach(addBook);
+  const books=Object.values(booksMap);
+
+  // Boxscore real (FG%, 3P%, Rebotes, Asistencias en NBA / Posesión, Tiros, Córners en fútbol)
+  const bsTeams=sum?.boxscore?.teams||[];
+  const bsH=bsTeams.find(t=>String(t.team?.id)===String(home.team.id))?.statistics||[];
+  const bsA=bsTeams.find(t=>String(t.team?.id)===String(away.team.id))?.statistics||[];
+  const wantStats=hasDraw
+    ?['possessionPct','totalShots','shotsOnTarget','wonCorners','foulsCommitted']
+    :['fieldGoalPct','threePointFieldGoalPct','freeThrowPct','totalRebounds','assists','turnovers'];
+  const statLabels={
+    fieldGoalPct:'TC%',threePointFieldGoalPct:'3P%',freeThrowPct:'TL%',totalRebounds:'Rebotes',assists:'Asist.',turnovers:'Pérdidas',
+    possessionPct:'Posesión',totalShots:'Tiros',shotsOnTarget:'Al arco',wonCorners:'Córners',foulsCommitted:'Faltas'
+  };
+  const bsRows=wantStats.map(k=>{
+    const a=bsH.find(s=>s.name===k)?.displayValue;
+    const b=bsA.find(s=>s.name===k)?.displayValue;
+    if(!a&&!b)return '';
+    return `<tr><td>${statLabels[k]||k}</td><td class="r">${a??'-'}</td><td class="r">${b??'-'}</td></tr>`;
+  }).filter(Boolean).join('');
+
+  // H2H / Serie de la temporada y ATS
+  const h2h=(sum?.seasonseries||[]).map(s=>s.summary).filter(Boolean).join(' · ')||'';
+  const atsH=(sum?.againstTheSpread||[]).find(a=>String(a.team?.id)===String(home.team.id))?.records?.[0]?.summary||'';
+  const atsA=(sum?.againstTheSpread||[]).find(a=>String(a.team?.id)===String(away.team.id))?.records?.[0]?.summary||'';
+
+  // Modelo ponderado multi-factor (Récord, Forma L10, Local/Visita, Bajas, Consenso casas)
+  const wH=recWinPct(recH)??0.5,wA=recWinPct(recA)??0.5;
+  const fH=formH?.pct??wH,fA=formA?.pct??wA;
+  const sH=splitH?(recWinPct(splitH)??wH):wH,sA=splitA?(recWinPct(splitA)??wA):wA;
+  const modelBase=50+(wH-wA)*28+(fH-fA)*20+(sH-sA)*18+(hasDraw?5:3.5)+(injA.count-injH.count)*1.5;
+  const nvAvg=books.filter(b=>b.nvH!=null).reduce((acc,b,_,arr)=>acc+b.nvH/arr.length,0);
+  const hasMarket=books.some(b=>b.nvH!=null);
+
+  let pHome=50,pAway=50,pDraw=0,probSource='Modelo (récord+L10+bajas)';
   const wpLast=(sum?.winprobability||[]).slice(-1)[0];
   if((live||done)&&wpLast&&typeof wpLast.homeWinPercentage==='number'){
     pHome=Math.round(wpLast.homeWinPercentage*100);
     pDraw=hasDraw?Math.round((wpLast.tiePercentage||0)*100):0;
     pAway=Math.max(0,100-pHome-pDraw);
     probSource=done?'Resultado final (ESPN)':'Win Prob. en vivo (ESPN)';
-  }else if(mlH!=null&&mlA!=null){
-    const rawH=americanToProb(mlH),rawA=americanToProb(mlA);
-    if(rawH&&rawA){
-      const tot=rawH+rawA;
-      if(hasDraw){
-        pDraw=26;
-        pHome=Math.round((rawH/tot)*(100-pDraw));
-        pAway=Math.max(0,100-pHome-pDraw);
-      }else{
-        pHome=Math.round((rawH/tot)*100);
-        pAway=100-pHome;
-      }
-      probSource='Cuotas de mercado (ESPN)';
-    }
   }else{
-    const wH=recWinPct(recH)??0.5,wA=recWinPct(recA)??0.5;
-    const base=50+(wH-wA)*50+(hasDraw?6:4)+(injA.count-injH.count)*1.8;
-    if(hasDraw){pDraw=25;pHome=Math.max(20,Math.min(62,Math.round(base*0.75)));pAway=100-pHome-pDraw;}
-    else{pHome=Math.max(18,Math.min(82,Math.round(base)));pAway=100-pHome;}
+    const blended=hasMarket?(nvAvg*100*0.65+modelBase*0.35):modelBase;
+    if(hasDraw){
+      pDraw=25;
+      pHome=Math.max(18,Math.min(64,Math.round(blended*0.75)));
+      pAway=100-pHome-pDraw;
+    }else{
+      pHome=Math.max(12,Math.min(88,Math.round(blended)));
+      pAway=100-pHome;
+    }
+    probSource=hasMarket?`Consenso (${books.length} casa${books.length>1?'s':''} + modelo)`:'Modelo (récord+L10+bajas)';
   }
-  if(pick){
-    const parts=[];
-    if(pick.details)parts.push(`Línea: ${pick.details}`);
-    if(pick.overUnder)parts.push(`O/U: ${pick.overUnder}`);
-    if(mlH!=null&&mlA!=null)parts.push(`ML: ${mlH>0?'+':''}${mlH} / ${mlA>0?'+':''}${mlA}`);
-    oddsLine=parts.join(' · ');
-  }
+
+  // Factores alineados con el favorito
+  const favIsHome=pHome>=pAway;
+  const factors=[
+    ['Récord',wH>=wA],
+    ['Forma L10',fH>=fA],
+    ['Casa/Visita',sH>=sA],
+    ['Bajas',injH.count<=injA.count]
+  ];
+  const favAligned=factors.filter(([,homeFav])=>homeFav===favIsHome).length;
+  const confLbl=favAligned>=4?'ALTA':(favAligned===3?'MEDIA':'BAJA');
+  const fav=favIsHome?home.team.displayName:away.team.displayName;
+  const favP=Math.max(pHome,pAway);
+  const fairOdd=favP>0?(100/favP).toFixed(2):'--';
+
+  const booksHtml=books.length
+    ?`<table class="mini-table"><thead><tr><th>Casa (ESPN)</th><th>Línea</th><th class="r">O/U</th><th class="r">ML L/V</th><th class="r">Sin vig</th></tr></thead><tbody>`
+      +books.map(b=>`<tr><td><strong>${b.name}</strong></td><td>${b.details}</td><td class="r">${b.ou}</td><td class="r">${b.mlH!=null?`${b.mlH>0?'+':''}${b.mlH}`:'-'}/${b.mlA!=null?`${b.mlA>0?'+':''}${b.mlA}`:'-'}</td><td class="r">${b.nvH!=null?Math.round(b.nvH*100)+'%':'-'}</td></tr>`).join('')
+      +`</tbody></table><div class="muted" style="font-size:10.5px;margin-top:4px">Nota: ESPN publica gratis casas de EE.UU. (ej. DraftKings). Para Bet365 / Pinnacle / Betano en vivo se requiere API key externa (The Odds API).</div>`
+    :`<div class="muted">ESPN no publicó cuotas para este evento todavía.</div>`;
 
   const scoreTxt=(live||done)?`Marcador: ${home.score??0} - ${away.score??0} (${e.status?.type?.shortDetail||''})`:`Inicio: ${new Date(e.date).toLocaleString()}`;
-  const fav=pHome>=pAway?home.team.displayName:away.team.displayName;
-  const favP=Math.max(pHome,pAway);
   const verdict=done
     ?`Partido FINALIZADO (${home.score??0}-${away.score??0}). Ganó ${(+home.score>+away.score)?home.team.displayName:((+away.score>+home.score)?away.team.displayName:'Empate')}.`
-    :`Ventaja estimada: ${fav} (${favP}% · fuente: ${probSource}). ${hasDraw?`Empate estimado: ${pDraw}%.`:'Sin empate en NBA.'} Revisa bajas antes de entrar.`;
+    :`Favorito: ${fav} (${favP}% · Confianza ${confLbl}, ${favAligned}/4 factores). Cuota justa mínima: ${fairOdd}. ${hasDraw?`Empate est.: ${pDraw}%.`:'Sin empate en NBA.'}`;
 
-  const aiLines=[
-    `${e.__league} · ${scoreTxt}`,
-    `Probabilidad (${probSource}): ${home.team.shortDisplayName||home.team.displayName} ${pHome}%${hasDraw?` · Empate ${pDraw}%`:''} · ${away.team.shortDisplayName||away.team.displayName} ${pAway}%`,
-    oddsLine?`Mercado ESPN: ${oddsLine}`:null,
-    `Bajas: ${home.team.shortDisplayName||'Local'} (${injH.count}) vs ${away.team.shortDisplayName||'Visita'} (${injA.count})`
-  ].filter(Boolean).join('\n');
-
+  window.__spEvCtx={pHome,pAway,pDraw,hName:home.team.shortDisplayName||'Local',aName:away.team.shortDisplayName||'Visita',hasDraw};
   document.getElementById('tmBody').innerHTML=`
     <div class="glass">
       <div class="row" style="justify-content:space-between">
         <div class="row"><img src="${home.team.logo||''}" style="width:36px;height:36px;object-fit:contain"><strong>${home.team.displayName}</strong></div>
         <span class="badge ok">Local ${pHome}%</span>
       </div>
-      <div class="sport-meta">Récord: <strong>${recH}</strong>${splitH?` · Casa: ${splitH}`:''}${(live||done)?` · Pts: <strong>${home.score??0}</strong>`:''}</div>
+      <div class="sport-meta">Récord: <strong>${recH}</strong>${splitH?` · Casa: ${splitH}`:''}${atsH?` · ATS: ${atsH}`:''}${(live||done)?` · Pts: <strong>${home.score??0}</strong>`:''}</div>
+      ${formH?`<div class="sport-meta">Últimos 10: <strong>${formH.w}-${formH.l}</strong> (${formH.seq}) · Prom: ${formH.avgF} / ${formH.avgA} (neto ${+formH.net>=0?'+':''}${formH.net})</div>`:''}
       <div class="sport-meta">Líderes: ${leadH}</div>
       <div class="sport-meta">Lesionados (${injH.count}): ${injH.text}</div>
     </div>
@@ -1855,16 +2009,35 @@ async function openMatchModal(idx){
         <div class="row"><img src="${away.team.logo||''}" style="width:36px;height:36px;object-fit:contain"><strong>${away.team.displayName}</strong></div>
         <span class="badge no">Visita ${pAway}%</span>
       </div>
-      <div class="sport-meta">Récord: <strong>${recA}</strong>${splitA?` · Fuera: ${splitA}`:''}${(live||done)?` · Pts: <strong>${away.score??0}</strong>`:''}</div>
+      <div class="sport-meta">Récord: <strong>${recA}</strong>${splitA?` · Fuera: ${splitA}`:''}${atsA?` · ATS: ${atsA}`:''}${(live||done)?` · Pts: <strong>${away.score??0}</strong>`:''}</div>
+      ${formA?`<div class="sport-meta">Últimos 10: <strong>${formA.w}-${formA.l}</strong> (${formA.seq}) · Prom: ${formA.avgF} / ${formA.avgA} (neto ${+formA.net>=0?'+':''}${formA.net})</div>`:''}
       <div class="sport-meta">Líderes: ${leadA}</div>
       <div class="sport-meta">Lesionados (${injA.count}): ${injA.text}</div>
     </div>
     <div class="glass">
-      <strong>Resumen IA (${probSource})</strong>
-      ${oddsLine?`<div><span class="odds-pill">${oddsLine}</span></div>`:''}
-      <div class="muted" style="margin-top:6px;white-space:pre-line;line-height:1.5">${aiLines}</div>
+      <strong>🏦 Casas Deportivas (${books.length})</strong>
+      ${booksHtml}
+      ${h2h?`<div class="sport-meta" style="margin-top:5px"><strong>H2H temporada:</strong> ${h2h}</div>`:''}
     </div>
-    <div class="verdict-box"><strong>Veredicto</strong><div class="muted" style="margin-top:4px;line-height:1.45">${verdict}</div></div>`;
+    ${bsRows?`<div class="glass"><strong>📊 Estadísticas del Partido</strong><table class="mini-table"><thead><tr><th>Métrica</th><th class="r">${home.team.abbreviation||'LOC'}</th><th class="r">${away.team.abbreviation||'VIS'}</th></tr></thead><tbody>${bsRows}</tbody></table></div>`:''}
+    <div class="glass">
+      <strong>🧮 Comparador EV+ (tu casa de apuestas)</strong>
+      <div class="row" style="margin-top:6px;gap:6px">
+        <select id="spEvSide" style="flex:1.4;padding:6px;font-size:12px" onchange="calcSportEV(${pHome},${pAway},${pDraw},'${(home.team.shortDisplayName||'Local').replace(/'/g,'')}','${(away.team.shortDisplayName||'Visita').replace(/'/g,'')}',${hasDraw})">
+          <option value="home">${home.team.shortDisplayName||'Local'} (${pHome}%)</option>
+          <option value="away">${away.team.shortDisplayName||'Visita'} (${pAway}%)</option>
+          ${hasDraw?`<option value="draw">Empate (${pDraw}%)</option>`:''}
+        </select>
+        <input id="spEvOdds" type="number" step="0.05" value="${fairOdd!=='--'?fairOdd:'1.90'}" placeholder="Cuota" style="width:74px;padding:6px;font-size:12px" oninput="calcSportEV(${pHome},${pAway},${pDraw},'${(home.team.shortDisplayName||'Local').replace(/'/g,'')}','${(away.team.shortDisplayName||'Visita').replace(/'/g,'')}',${hasDraw})">
+        <input id="spEvStake" type="number" step="1" value="${recommendedStake().toFixed(0)}" placeholder="$" style="width:58px;padding:6px;font-size:12px" oninput="calcSportEV(${pHome},${pAway},${pDraw},'${(home.team.shortDisplayName||'Local').replace(/'/g,'')}','${(away.team.shortDisplayName||'Visita').replace(/'/g,'')}',${hasDraw})">
+      </div>
+      <div id="spEvOut" class="muted" style="margin-top:6px;font-weight:700;font-size:12px"></div>
+    </div>
+    <div class="verdict-box">
+      <strong>Veredicto · ${probSource}</strong>
+      <div class="muted" style="margin-top:4px;line-height:1.45">${e.__league} · ${scoreTxt}<br>${verdict}</div>
+    </div>`;
+  calcSportEV(pHome,pAway,pDraw,home.team.shortDisplayName||'Local',away.team.shortDisplayName||'Visita',hasDraw);
 }
 function closeTeamModal(){document.getElementById('teamModal').classList.add('hidden');}
 
@@ -2161,7 +2334,7 @@ window.handleAndroidBack=function(){
   return false;
 };
 
-function iniciarApp(){loadRiskInputs();updateGuardBanner();resumeBots();iniciarPred();analizarIA();actualizarRiesgo();renderTodayEntries();actualizarTopCoins();renderActiveBots();renderGridHistory();checkVolatility();checkDailyReset();updateAiTimerLabel();computeScalpAndRender();setInterval(analizarIA,120000);setInterval(actualizarTopCoins,8000);}
+function iniciarApp(){loadRiskInputs();updateGuardBanner();const blm=document.getElementById('btnLiveMon');if(blm){blm.textContent='📲 Barra 5m: '+(liveMonitorOn?'ON':'OFF');blm.className=liveMonitorOn?'green':'danger';}try{if(window.Android&&Android.setLiveMonitor)Android.setLiveMonitor(liveMonitorOn);}catch{}resumeBots();iniciarPred();analizarIA();actualizarRiesgo();renderTodayEntries();actualizarTopCoins();renderActiveBots();renderGridHistory();checkVolatility();checkDailyReset();updateAiTimerLabel();computeScalpAndRender();setInterval(analizarIA,120000);setInterval(actualizarTopCoins,8000);}
 const savedUser=localStorage.getItem(SESSION_KEY);
 if(savedUser){try{const u=JSON.parse(savedUser);if(u&&u.email)setTimeout(()=>openApp(u),0);}catch{localStorage.removeItem(SESSION_KEY);}}
 </script>
