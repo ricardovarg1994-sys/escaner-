@@ -182,6 +182,7 @@ canvas{width:100%;border-radius:14px;background:#080c13;border:1px solid var(--b
         <select id="ivs" onchange="cambiarPred()" style="flex:1">
           <option value="1s">1s</option>
           <option value="1m">1m</option>
+          <option value="3m">3m</option>
           <option value="5m" selected>5m</option>
           <option value="15m">15m</option>
           <option value="1h">1h</option>
@@ -245,9 +246,9 @@ canvas{width:100%;border-radius:14px;background:#080c13;border:1px solid var(--b
         <button type="button" class="danger" style="padding:4px 8px;font-size:11px" onclick="resetRiskPause()">Quitar pausa</button>
       </div>
       <div class="guard-grid">
-        <label>Banca total (USDT)<input id="rgBank" type="number" min="1" step="1" value="50" oninput="guardarRiskCfg()"></label>
-        <label>Riesgo % por entrada<input id="rgPct" type="number" min="0.5" max="10" step="0.5" value="2" oninput="guardarRiskCfg()"></label>
-        <label>Stop-Loss diario ($)<input id="rgStop" type="number" min="1" step="0.5" value="6" oninput="guardarRiskCfg()"></label>
+        <label>Saldo inicial de hoy (USDT)<input id="rgBank" type="number" min="0.01" step="any" value="5" oninput="guardarRiskCfg()"></label>
+        <label>Riesgo % por entrada<input id="rgPct" type="number" min="0.1" max="100" step="any" value="10" oninput="guardarRiskCfg()"></label>
+        <label>Tope diario (% del saldo)<input id="rgStop" type="number" min="0.1" max="100" step="any" value="20" oninput="guardarRiskCfg()"></label>
         <label>Pausa tras fallos seg.<input id="rgStreak" type="number" min="1" max="10" step="1" value="2" oninput="guardarRiskCfg()"></label>
       </div>
       <div class="muted" id="rgSummary" style="margin-top:6px;line-height:1.45">Monto seguro recomendado: $1.00 USDT (sin martingala)</div>
@@ -463,6 +464,7 @@ canvas{width:100%;border-radius:14px;background:#080c13;border:1px solid var(--b
   <div class="row" style="margin-bottom:8px">
     <select id="cmIv" onchange="reloadModalChart()" style="flex:1">
       <option value="1s">1s</option>
+      <option value="3m">3m</option>
       <option value="5m">5m</option>
       <option value="15m" selected>15m</option>
       <option value="1h">1h</option>
@@ -561,7 +563,7 @@ async function apiSpot(path){
   }
   throw lastErr||new Error("Sin conexión a Binance");
 }
-const winSec=()=>{const v=document.getElementById('ivs').value;if(v==='1s')return 1;if(v==='1m')return 60;if(v==='5m')return 300;if(v==='15m')return 900;if(v==='1h')return 3600;if(v==='4h')return 14400;return 86400;};
+const winSec=()=>{const v=document.getElementById('ivs').value;if(v==='1s')return 1;if(v==='1m')return 60;if(v==='3m')return 180;if(v==='5m')return 300;if(v==='15m')return 900;if(v==='1h')return 3600;if(v==='4h')return 14400;return 86400;};
 const ivString=()=>document.getElementById('ivs').value;
 const erf=x=>{const t=1/(1+0.3275911*Math.abs(x)),y=1-(((((1.061405429*t-1.453152027)*t)+1.421413741)*t-0.284496736)*t+0.254829592)*t*Math.exp(-x*x);return x>=0?y:-y;};
 const Phi=z=>0.5*(1+erf(z/Math.SQRT2));
@@ -715,15 +717,15 @@ try{const s=JSON.parse(localStorage.getItem(RISK_KEY)||'null');if(s)riskCfg={...
 try{const s=JSON.parse(localStorage.getItem(RISK_STATE_KEY)||'null');if(s)riskState={...riskState,...s};}catch{}
 function loadRiskInputs(){
   const set=(id,v)=>{const el=document.getElementById(id);if(el)el.value=v;};
-  set('rgBank',riskCfg.bank);set('rgPct',riskCfg.pct);set('rgStop',riskCfg.stop);
+  set('rgBank',riskCfg.bank);set('rgPct',riskCfg.pct);set('rgStop',riskCfg.stopPct||20);
   set('rgStreak',riskCfg.streak);set('evOddsInput',riskCfg.evOdds);
   highlightEvChips();renderRiskSummary();
 }
 function guardarRiskCfg(){
   const val=(id,d)=>{const el=document.getElementById(id);const v=el?parseFloat(el.value):NaN;return isNaN(v)?d:v;};
-  riskCfg.bank=Math.max(1,val('rgBank',50));
-  riskCfg.pct=Math.max(0.5,Math.min(10,val('rgPct',2)));
-  riskCfg.stop=Math.max(1,val('rgStop',6));
+  riskCfg.bank=Math.max(0.01,val('rgBank',riskCfg.bank));
+  riskCfg.pct=Math.max(0.1,Math.min(100,val('rgPct',riskCfg.pct)));
+  applyDayCap(riskCfg.bank,Math.max(0.1,Math.min(100,val('rgStop',riskCfg.stopPct||20))));
   riskCfg.streak=Math.max(1,Math.min(10,Math.round(val('rgStreak',2))));
   riskCfg.evOdds=Math.max(5,Math.min(99,val('evOddsInput',78)));
   try{localStorage.setItem(RISK_KEY,JSON.stringify(riskCfg));}catch{}
@@ -739,7 +741,7 @@ function highlightEvChips(){
     b.classList.toggle('on',parseInt(b.textContent,10)===Math.round(riskCfg.evOdds));
   });
 }
-function recommendedStake(){return Math.max(0.5,Math.round(riskCfg.bank*(riskCfg.pct/100)*100)/100);}
+function recommendedStake(){return Math.floor(riskCfg.bank*riskCfg.pct)/100;}
 function renderRiskSummary(){
   const el=document.getElementById('rgSummary');if(!el)return;
   const stake=recommendedStake();
@@ -754,8 +756,8 @@ function resetRiskPause(){
 }
 function evaluateRiskGuard(){
   const today=new Date().toDateString();
-  const todayList=signalHistory.filter(e=>new Date(e.t).toDateString()===today&&e.iv==='5m'&&e.t>=(riskState.manualResetAt||0));
-  const dayPnl=todayList.reduce((s,e)=>s+(e.manual!=null?e.manual:0),0);
+  const todayList=signalHistory.filter(e=>new Date(e.t).toDateString()===today&&e.t>=(riskState.manualResetAt||0));
+  const dayPnl=todayList.reduce((s,e)=>s+(e.manual!=null?e.manual:0),0)+scalpPnlHoy();
   if(riskCfg.stop>0&&dayPnl<=-Math.abs(riskCfg.stop)){
     riskState.stoppedDate=today;
     try{localStorage.setItem(RISK_STATE_KEY,JSON.stringify(riskState));}catch{}
@@ -1080,7 +1082,7 @@ function gridRecommendation(k,sym,cap,lev,slPct,tpPct,h){
 }
 
 let pw=null,pk=[],psym="BTCUSDT",viewStart=0,viewEnd=40,isDragging=false,dragX=0,pinchDist=0,initRange=40,wsRetry=null;
-function cambiarPred(){psym=document.getElementById('ps').value;pk=[];document.getElementById('hdrPair').textContent=psym.replace("USDT","/USDT");document.getElementById('tfLabel').textContent=ivString();iniciarPred();analizarIA();computeScalpAndRender();updateAiTimerLabel();actualizarTopCoins();}
+function cambiarPred(){psym=document.getElementById('ps').value;pk=[];document.getElementById('hdrPair').textContent=psym.replace("USDT","/USDT");document.getElementById('tfLabel').textContent=ivString();iniciarPred();analizarIA();renderTodayEntries();tickSync();computeScalpAndRender();updateAiTimerLabel();actualizarTopCoins();}
 async function cargarVelas(){const iv=ivString(),q=iv,sym=psym;const data=(await apiSpot("/klines?symbol="+psym+"&interval="+q+"&limit=120")).map(x=>[+x[0],+x[1],+x[4],+x[2],+x[3],+x[5],+x[9]]);if(sym!==psym||iv!==ivString())return;pk=data;if(!window.__userZoom){viewEnd=pk.length;viewStart=Math.max(0,viewEnd-40);}}
 async function iniciarPred(){try{await cargarVelas();conectarWS();dibujarVelas();evaluarSenal();if(!window.__pollPred)window.__pollPred=setInterval(async()=>{if(!pw||pw.readyState!==1){try{await cargarVelas();dibujarVelas();evaluarSenal();const el=document.getElementById('liveStatus');if(el.textContent.includes('Reconectando')||el.textContent.includes('Conectando')){el.textContent='🟡 Respaldo HTTP (en vivo)';el.style.color='#fcd34d';}}catch{}}},5000);}catch{}}
 
@@ -1135,7 +1137,7 @@ function toggleLiveMonitor(){
 const STOCK_LOGOS={AAPL:"https://logo.clearbit.com/apple.com",MSFT:"https://logo.clearbit.com/microsoft.com",NVDA:"https://logo.clearbit.com/nvidia.com",META:"https://logo.clearbit.com/meta.com",AMZN:"https://logo.clearbit.com/amazon.com",AVGO:"https://logo.clearbit.com/broadcom.com",MU:"https://logo.clearbit.com/micron.com",SNDK:"https://logo.clearbit.com/westerndigital.com",QQQ:"https://logo.clearbit.com/invesco.com",SPY:"https://logo.clearbit.com/ssga.com",SPCX:"https://logo.clearbit.com/spacex.com"};
 let __stockCache={};
 function simulateStock15m(t){
-  const x=__stockCache[t];if(!x)return;
+  const x=__stockCache[t];if(!x||Date.now()-x.at>20000)return alert('Precio desfasado: espera a que se actualice');
   const dir=x.pUp>=0.5?'SUBIR':'BAJAR',conf=Math.round(Math.max(x.pUp,1-x.pUp)*100);
   const stake=recommendedStake(),odds=Math.max(5,Math.min(99,riskCfg.evOdds));
   signalHistory.unshift({t:Date.now(),candleStart:x.barT||Date.now(),sym:t,iv:'15m',dir,conf,open:x.open,maxOdds:Math.max(5,conf-riskCfg.minEdge),sim:true,simOdds:odds,simStake:stake,status:'pending',manual:null});
@@ -1145,12 +1147,13 @@ function simulateStock15m(t){
 }
 let stockBusy=false;
 async function analizarAcciones15m(){
-  if(stockBusy)return;stockBusy=true;setTimeout(()=>stockBusy=false,7000);
+  if(stockBusy)return;stockBusy=true;setTimeout(()=>stockBusy=false,20000);
   const tickers=["NVDA","MSFT","SPY","QQQ","META","AMZN","AVGO","MU","SNDK","SPCX"],out=[];
   await Promise.all(tickers.map(async t=>{
     try{
-      const r=await fetchT(`https://fapi.binance.com/fapi/v1/klines?symbol=${t}USDT&interval=15m&limit=96`);
-      if(!r.ok)return;
+      let r;
+      for(let n=0;n<3&&!r?.ok;n++){try{r=await fetchT(`https://fapi.binance.com/fapi/v1/klines?symbol=${t}USDT&interval=15m&limit=96`,5000);}catch{}if(!r?.ok)await new Promise(f=>setTimeout(f,400*2**n));}
+      if(!r?.ok)throw 0;
       const bars=(await r.json()).map(x=>[+x[0],+x[1],+x[4],+x[2],+x[3],+x[5]]);
       if(bars.length<5)return;
       const cur=bars[bars.length-1];
@@ -1168,8 +1171,8 @@ async function analizarAcciones15m(){
       const pUp=Math.min(.99,Math.max(.01,Phi(diff/(sigma*Math.sqrt(left/900)))));
       const item={t,last,open,prevDay,diff,pct,pUp,ind,regState,barT:cur[0],closes:closes.slice(-28)};
       __stockCache[t]=item;
-      out.push(item);
-    }catch{}
+      item.at=Date.now();out.push(item);
+    }catch{const o=__stockCache[t];if(o)out.push({...o,regState:'CACHÉ '+Math.round((Date.now()-o.at)/1000)+'s'});}
   }));
   const box=document.getElementById('stocksBox');if(!box)return;
   if(!out.length){box.innerHTML='<div class="muted">Sin datos de Binance Futuros. Reintentando…</div>';return;}
@@ -1178,8 +1181,8 @@ async function analizarAcciones15m(){
   box.innerHTML=head+out.map(x=>{
     const up=x.pUp>=.5,prob=Math.round((up?x.pUp:1-x.pUp)*100),dir=up?'SUBIR':'BAJAR';
     const maxOdds=Math.max(5,Math.min(95,prob-riskCfg.minEdge));
-    const cls=x.regState==='CERRADO'?'warn':(prob>=70?(up?'ok':'no'):'warn');
-    const txt=x.regState==='CERRADO'?'CERRADO':(prob>=70?`${dir} ${prob}%`:`ESPERAR ${prob}%`);
+    const cls=x.regState!=='ABIERTO'?'warn':(prob>=70?(up?'ok':'no'):'warn');
+    const txt=x.regState!=='ABIERTO'?x.regState:(prob>=70?`${dir} ${prob}%`:`ESPERAR ${prob}%`);
     const color=x.diff>=0?'#86efac':'#fca5a5';
     const stCol=x.regState==='ABIERTO'?'#86efac':(x.regState==='EXTENDIDO'?'#fde68a':'#94a3b8');
     const logo=STOCK_LOGOS[x.t]||`https://logo.clearbit.com/${x.t.toLowerCase()}.com`;
@@ -1269,7 +1272,7 @@ function evaluarSenal(){
     const [wMin,wMax]=veryAccurate?effectiveWindow(W,true):alertWindowSec(W);
     const enVentana=(left>=wMin&&left<=wMax)||(left>=alertWindowSec(W)[0]&&left<=alertWindowSec(W)[1]);
     const candleStart=c[0];
-    if(enVentana&&left>=15&&!signalHistory.some(h=>h.candleStart===candleStart&&h.sym===psym&&h.iv===curIv)){
+    if(coinOn(psym)&&enVentana&&left>=15&&!signalHistory.some(h=>h.candleStart===candleStart&&h.sym===psym&&h.iv===curIv)){
       const entry={t:Date.now(),candleStart,sym:psym,iv:curIv,dir,conf,open,maxOdds:ev.maxOdds,status:'pending',manual:null};
       signalHistory.unshift(entry);if(signalHistory.length>120)signalHistory.pop();
       localStorage.setItem(HISTORY_KEY,JSON.stringify(signalHistory));
@@ -1367,7 +1370,7 @@ function setManual(candleStart,sym,iv,val){
 
 function renderTodayEntries(){
   const today=new Date().toDateString();
-  const list=signalHistory.filter(e=>new Date(e.t).toDateString()===today&&e.iv==='5m');
+  const list=signalHistory.filter(e=>new Date(e.t).toDateString()===today&&e.iv===ivString()&&e.sym===psym);
   const wins=list.filter(e=>e.status==='win').length,losses=list.filter(e=>e.status==='lose').length,pending=list.filter(e=>e.status==='pending').length;
   document.getElementById('stTotal').textContent=list.length;
   document.getElementById('stWin').textContent=wins;
@@ -1382,7 +1385,7 @@ function renderTodayEntries(){
   document.getElementById('dayLosePnl').textContent='−$'+Math.abs(losePnl).toFixed(2);
   document.getElementById('todayEntries').innerHTML=list.length
     ?list.slice(0,20).map(e=>{
-      let cls='warn',txt='PENDIENTE',margin='';
+      let cls='warn',txt=Date.now()<e.candleStart+({'1m':60,'3m':180,'5m':300,'15m':900,'1h':3600,'4h':14400,'1d':86400}[e.iv]||1)*1000?'EN CURSO':'PENDIENTE',margin='';
       if(e.status==='win'){cls='ok';txt='ACIERTO';margin=e.delta!=null?` · ${e.delta>=0?'+':'−'}$${Math.abs(e.delta).toFixed(2)}`:'';}
       else if(e.status==='lose'){cls='no';txt='FALLO';margin=e.delta!=null?` · ${e.delta>=0?'+':'−'}$${Math.abs(e.delta).toFixed(2)}`:'';}
       else if(e.status==='manual-needed'){cls='warn';txt='ESPERANDO RESULTADO';}
@@ -1395,6 +1398,7 @@ function renderTodayEntries(){
 }
 
 async function notifyWithChart(msg,sym){
+  if(!coinOn(sym))return;
   try{navigator.vibrate([200,100,200]);}catch{}
   speak(msg);
   let dataUrl=null;
@@ -1490,7 +1494,7 @@ function evalTfSignal(iv){
     const [wMin,wMax]=isVery?effectiveWindow(W,true):alertWindowSec(W);
     const enVentana=(left>=wMin&&left<=wMax)||(left>=alertWindowSec(W)[0]&&left<=alertWindowSec(W)[1]);
     const candleStart=c[0];
-    if(enVentana&&left>=10&&!signalHistory.some(h=>h.candleStart===candleStart&&h.sym===st.sym&&h.iv===iv)){
+    if(coinOn(st.sym)&&enVentana&&left>=10&&!signalHistory.some(h=>h.candleStart===candleStart&&h.sym===st.sym&&h.iv===iv)){
       signalHistory.unshift({t:Date.now(),candleStart,sym:st.sym,iv,dir,conf,open,status:'pending',manual:null});
       if(signalHistory.length>80)signalHistory.pop();
       localStorage.setItem(HISTORY_KEY,JSON.stringify(signalHistory));
@@ -1533,13 +1537,13 @@ function resolverPendientesTf(iv){
 function updateTfStats(iv){
   const id=iv==='15m'?'s15':iv==='1h'?'s1h':'s1d';
   const today=new Date().toDateString();
-  const list=signalHistory.filter(e=>new Date(e.t).toDateString()===today&&e.iv===iv);
+  const list=signalHistory.filter(e=>new Date(e.t).toDateString()===today&&e.iv===iv&&e.sym===tfState[iv]?.sym);
   document.getElementById(id+'Total').textContent=list.length;
   document.getElementById(id+'Win').textContent=list.filter(e=>e.status==='win').length;
   document.getElementById(id+'Lose').textContent=list.filter(e=>e.status==='lose').length;
   document.getElementById(id+'History').innerHTML=list.length
     ?list.slice(0,6).map(e=>{
-      let cls='warn',txt='PENDIENTE',margin='';
+      let cls='warn',txt=Date.now()<e.candleStart+({'1m':60,'3m':180,'5m':300,'15m':900,'1h':3600,'4h':14400,'1d':86400}[e.iv]||1)*1000?'EN CURSO':'PENDIENTE',margin='';
       if(e.status==='win'){cls='ok';txt='ACIERTO';margin=e.delta!=null?` · ${e.delta>=0?'+':'−'}$${Math.abs(e.delta).toFixed(2)}`:'';}
       else if(e.status==='lose'){cls='no';txt='FALLO';margin=e.delta!=null?` · ${e.delta>=0?'+':'−'}$${Math.abs(e.delta).toFixed(2)}`:'';}
       else if(e.status==='manual-needed'){cls='warn';txt='ESPERANDO RESULTADO';}
@@ -1673,11 +1677,15 @@ async function cargarDeportes(){
       {path:'soccer/eng.1',label:'Premier',hasDraw:true},
       {path:'soccer/mex.1',label:'Liga MX',hasDraw:true}
     ];
-    const all=await Promise.all(feeds.map(f=>fetch(`https://site.api.espn.com/apis/site/v2/sports/${f.path}/scoreboard`).then(r=>r.json()).then(j=>(j.events||[]).slice(0,6).map(ev=>({...ev,__path:f.path,__league:f.label,__hasDraw:f.hasDraw}))).catch(()=>[])));
+    const ymd=n=>{const d=new Date(Date.now()+n*864e5);return d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0');};
+    let fallos=0;
+    const get=async u=>{for(let n=0;n<3;n++){try{const r=await fetchT(u,7000);if(r.ok)return await r.json();}catch{}await new Promise(f=>setTimeout(f,500*2**n));}fallos++;return {};};
+    const all=await Promise.all(feeds.flatMap(f=>[0,1].map(async n=>((await get(`https://site.api.espn.com/apis/site/v2/sports/${f.path}/scoreboard?dates=${ymd(n)}`)).events||[]).map(ev=>({...ev,__path:f.path,__league:f.label,__hasDraw:f.hasDraw})))));
+    if(fallos)toast('Deportes: '+fallos+' consultas fallaron; lista incompleta');
     sportsEvents=all.flat().sort((a,b)=>{
       const rank=s=>s==='in'?0:(s==='pre'?1:2);
       return rank(a.status?.type?.state)-rank(b.status?.type?.state);
-    }).slice(0,14);
+    }).slice(0,40);
     if(!sportsEvents.length){box.innerHTML='<div class="muted">No hay partidos activos ahora.</div>';return;}
     box.innerHTML=sportsEvents.map((e,idx)=>{
       const comp=e.competitions[0],home=comp.competitors.find(c=>c.homeAway==='home')||comp.competitors[0],away=comp.competitors.find(c=>c.homeAway==='away')||comp.competitors[1];
@@ -1699,7 +1707,7 @@ async function cargarDeportes(){
           <span class="muted" style="font-size:11px;flex:none">vs</span>
           <div class="row" style="min-width:0;flex:1;justify-content:flex-end;flex-wrap:nowrap"><strong style="font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${away.team.shortDisplayName||away.team.displayName} (${aRec})</strong><span class="team-badge"><img src="${away.team.logo||''}"></span></div>
         </div>
-        <div class="muted" style="margin-top:5px">${detail} · Toca para análisis real</div>
+        <div class="muted" style="margin-top:5px">${detail} · Toca para análisis real</div>${extraSport(e)}
       </div>`;
     }).join("");
   }catch{box.innerHTML='<div class="muted">Error cargando deportes.</div>';}
@@ -1708,7 +1716,7 @@ async function cargarDeportes(){
 function calcSportEV(pHome,pAway,pDraw,homeName,awayName,hasDraw){
   const side=document.getElementById('spEvSide')?.value||'home';
   const odd=parseFloat(document.getElementById('spEvOdds')?.value||'1.90');
-  const stake=Math.max(1,parseFloat(document.getElementById('spEvStake')?.value||recommendedStake()));
+  const stake=Math.max(0,parseFloat(document.getElementById('spEvStake')?.value||recommendedStake()));
   const out=document.getElementById('spEvOut');if(!out)return;
   if(!Number.isFinite(odd)||odd<=1.01){out.textContent='Ingresa una cuota decimal válida (ej. 1.90).';return;}
   const p=(side==='home'?pHome:(side==='away'?pAway:pDraw))/100;
@@ -1915,7 +1923,7 @@ async function openMatchModal(idx){
           ${hasDraw?`<option value="draw">Empate (${pDraw}%)</option>`:''}
         </select>
         <input id="spEvOdds" type="number" step="0.05" value="${fairOdd!=='--'?fairOdd:'1.90'}" placeholder="Cuota" style="width:74px;padding:6px;font-size:12px" oninput="calcSportEV(${pHome},${pAway},${pDraw},'${(home.team.shortDisplayName||'Local').replace(/'/g,'')}','${(away.team.shortDisplayName||'Visita').replace(/'/g,'')}',${hasDraw})">
-        <input id="spEvStake" type="number" step="1" value="${recommendedStake().toFixed(0)}" placeholder="$" style="width:58px;padding:6px;font-size:12px" oninput="calcSportEV(${pHome},${pAway},${pDraw},'${(home.team.shortDisplayName||'Local').replace(/'/g,'')}','${(away.team.shortDisplayName||'Visita').replace(/'/g,'')}',${hasDraw})">
+        <input id="spEvStake" type="number" step="1" value="${recommendedStake().toFixed(2)}" placeholder="$" style="width:58px;padding:6px;font-size:12px" oninput="calcSportEV(${pHome},${pAway},${pDraw},'${(home.team.shortDisplayName||'Local').replace(/'/g,'')}','${(away.team.shortDisplayName||'Visita').replace(/'/g,'')}',${hasDraw})">
       </div>
       <div id="spEvOut" class="muted" style="margin-top:6px;font-weight:700;font-size:12px"></div>
     </div>
@@ -2045,7 +2053,7 @@ async function bgMonitorTick(){
       if(now-(bgLastCheck[iv]||0)<every)continue;
       bgLastCheck[iv]=now;
       const tfLabel=iv==='5m'?'5 minutos':(iv==='15m'?'15 minutos':(iv==='1h'?'1 hora':'1 día'));
-      for(const sym of BG_COINS){
+      for(const sym of BG_COINS.filter(coinOn)){
         try{
           const raw=await apiSpot(`/klines?symbol=${sym}&interval=${iv}&limit=36`);
           const k=raw.map(x=>[+x[0],+x[1],+x[4],+x[2],+x[3],+x[5],+x[9]]);
@@ -2400,7 +2408,10 @@ function pintar(cv,k,a,b,o={}){
   const pats=patrones(k.slice(0,-1)),iP=k.length-2-a;
   if(pats.length&&iP>=0&&iP<n){const dir=pats[0].dir,col=dir>0?'38,194,129':'240,82,95';x.fillStyle=`rgba(${col},.13)`;x.fillRect(X(iP)-cw*1.5,T,cw*2,ph);x.fillStyle=`rgb(${col})`;x.fillText(pats[0].n,Math.max(L,Math.min(X(iP)-40,W-R-110)),T+9);}
   const linea=(p,col,txt,dash)=>{x.setLineDash(dash);x.strokeStyle=col;x.beginPath();x.moveTo(L,Y(p));x.lineTo(W-R,Y(p));x.stroke();x.setLineDash([]);x.fillStyle=col;x.fillRect(W-R,Y(p)-7,R,14);x.fillStyle='#07101c';x.fillText(txt,W-R+3,Y(p)+3);};
-  const last=k[k.length-1];
+  const last=k[k.length-1],nv=niveles(k);
+  if(nv.res&&nv.res<=hi)linea(nv.res,'#f87171','R '+fmt(nv.res),[8,4]);
+  if(nv.sup&&nv.sup>=lo)linea(nv.sup,'#34d399','S '+fmt(nv.sup),[8,4]);
+  if(nv.rup){x.fillStyle='#fde047';x.fillText(nv.rup,L+4,T+22);}
   linea(last[1],'#93c5fd','A '+fmt(last[1]),[5,4]);
   linea(last[2],last[2]>=last[1]?'#26c281':'#f0525f',fmt(last[2]),[2,2]);
   (o.marks||[]).forEach(e=>{const i=k.findIndex(c=>c[0]===e.candleStart)-a;if(i<0||i>=n)return;x.fillStyle=e.status==='win'?'#22c55e':e.status==='lose'?'#ef4444':'#f5b84a';x.beginPath();x.moveTo(X(i),Y(e.open)-10);x.lineTo(X(i)-5,Y(e.open)-18);x.lineTo(X(i)+5,Y(e.open)-18);x.fill();});
@@ -2474,6 +2485,111 @@ card.innerHTML=`<div id="biasOut">Cargando…</div><label class="muted"><input t
 <details ontoggle="verHistorial()"><summary>Aprendizaje / Historial</summary><div id="learnOut"></div><textarea id="learnJson" rows="3" style="width:100%" placeholder="JSON"></textarea><div class="row"><button onclick="exportarLearn()">Exportar</button><button onclick="importarLearn()">Importar</button><button class="danger" onclick="resetLearn()">Resetear</button></div></details>`;
 document.getElementById('topCoins').before(card);
 setInterval(tickSesgo,1000);
+
+/* ===== MONEDAS, SINCRONÍA, SCALPING SIMULADO ===== */
+const COINS=['BTC','ETH','BNB','SOL','XRP','DOGE'],store=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d;}catch{return d;}},put=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));}catch{}};
+const coinOff=store('tlg_coins_off',{}),coinOn=s=>!coinOff[s.replace('USDT','')];
+function toggleCoin(c,on){coinOff[c]=!on;put('tlg_coins_off',coinOff);}
+function niveles(k){
+  const v=k.slice(-80,-1),p=k[k.length-1][2],hi=[],lo=[];
+  for(let i=2;i<v.length-2;i++){const w=v.slice(i-2,i+3);if(v[i][3]===Math.max(...w.map(c=>c[3])))hi.push(v[i][3]);if(v[i][4]===Math.min(...w.map(c=>c[4])))lo.push(v[i][4]);}
+  const prevClose=v.length?v[v.length-1][2]:p,above=hi.filter(x=>x>prevClose),below=lo.filter(x=>x<prevClose);
+  const res=above.length?Math.min(...above):null,sup=below.length?Math.max(...below):null;
+  return {res,sup,rup:res&&p>res?'RUPTURA ↑':sup&&p<sup?'RUPTURA ↓':''};
+}
+const box=(css)=>{const e=document.createElement('div');e.className='verdict-box';e.style.cssText=css;return e;};
+const sync=box('margin:0 0 8px;font-size:12px;font-weight:700;text-align:center');sync.id='syncBar';sync.textContent='Sincronía 5m · 15m · 1h: cargando…';
+document.getElementById('topCoins').before(sync);
+let syncBusy=false;
+async function tickSync(){
+  if(!currentUser||syncBusy)return;syncBusy=true;const sym=getActiveSym();
+  try{
+    const d=await Promise.all(['5m','15m','1h'].map(async iv=>{const c=(await apiSpot(`/klines?symbol=${sym}&interval=${iv}&limit=60`)).map(x=>+x[4]);const e=p=>c.reduce((a,v)=>v*2/(p+1)+a*(1-2/(p+1)),c[0]);const t=Math.sign(e(7)-e(25)),m=Math.sign(c[c.length-1]-c[c.length-4]);return t===m?t:0;}));
+    if(sym!==getActiveSym())return;
+    const ok=d[0]&&d.every(x=>x===d[0]);
+    sync.innerHTML=`${sym.replace('USDT','')} · `+['5m','15m','1h'].map((iv,i)=>`<span style="color:${d[i]>0?'#86efac':d[i]<0?'#fca5a5':'#fcd34d'}">${iv} ${d[i]>0?'↑':d[i]<0?'↓':'–'}</span>`).join(' · ')+` — ${ok?'ALINEADOS':'SIN ALINEAR'}`;
+  }catch{sync.textContent='Sincronía: sin datos';}finally{syncBusy=false;}
+}
+every('sync',tickSync,8000);
+const av=box('margin:0 0 10px');av.innerHTML='<strong>Pares con alertas</strong><div class="row">'+COINS.map(c=>`<label><input type="checkbox" style="width:auto" ${coinOff[c]?'':'checked'} onchange="toggleCoin('${c}',this.checked)"> ${c}</label>`).join('')+'</div>';
+document.getElementById('view-alerts').prepend(av);
+
+/* Capital base 5 USDT (se aplica una sola vez) */
+if(!store('tlg_cap5',0)){Object.assign(riskCfg,{bank:5,pct:10,stop:1});put(RISK_KEY,riskCfg);put('tlg_cap5',1);}
+const sc=Object.assign({amt:0,sl:0.5,tp:1,up:true,down:true,pos:[]},store('tlg_scalp_v1',{}));
+const saveSc=()=>{sc.pos=sc.pos.slice(-50);put('tlg_scalp_v1',sc);};
+if(!store('tlg_amt_auto',0)){sc.amt=0;put('tlg_amt_auto',1);saveSc();}
+const scalpPnlHoy=()=>sc.pos.filter(p=>p.pnl!=null&&new Date(p.end).toDateString()===new Date().toDateString()).reduce((s,p)=>s+p.pnl,0);
+function scSet(k,v){sc[k]=v;saveSc();scRender();}
+function scOpen(dir){
+  const sym=getActiveSym();
+  if(!puedeSenal(sym))return toast('Sin precio en vivo');
+  if(evaluateRiskGuard().blocked)return toast(evaluateRiskGuard().msg);
+  if(sc.pos.some(p=>p.pnl==null&&p.sym===sym))return toast('Ya hay una simulación abierta en '+sym);
+  const max=riskCfg.bank*riskCfg.pct/100,amt=sc.amt>0?sc.amt:recommendedStake();
+  const quedan=riskCfg.stop+Math.min(0,scalpPnlHoy());
+  if(!(amt>0))return toast('Saldo insuficiente');
+  if(amt>max+1e-9)return toast('Monto supera tu riesgo por entrada: $'+max.toFixed(2));
+  if(amt>quedan+1e-9)return toast('Supera lo que queda del tope diario: $'+Math.max(0,quedan).toFixed(2));
+  sc.pos.push({sym,dir,amt,lev:+document.getElementById('lev').value||1,sl:sc.sl,tp:sc.tp,entry:Hub.px[sym].price,t:Date.now()});
+  Hub.set('sc-'+sym,[sym.toLowerCase()+'@aggTrade'],()=>{});saveSc();scRender();
+}
+const movPct=(p,px)=>(px-p.entry)/p.entry*100*(p.dir==='SUBIR'?1:-1);
+function scClose(t,px){const p=sc.pos.find(x=>x.t===t);if(!p||p.pnl!=null)return;const price=px??(Hub.fresh(p.sym)?Hub.px[p.sym].price:null);if(!price)return toast('Sin precio en vivo');p.pnl=+Math.max(-p.amt,p.amt*p.lev*movPct(p,price)/100-p.amt*p.lev*0.001).toFixed(4);p.end=Date.now();Hub.del('sc-'+p.sym);saveSc();updateGuardBanner();scRender();}
+const bar2=box('position:fixed;left:8px;right:82px;bottom:70px;z-index:35;background:#0b1220;font-size:11.5px;display:none;margin:0');document.body.appendChild(bar2);
+function scRender(){
+  if(bar2.contains(document.activeElement)&&document.activeElement.type==='number')return;
+  const chips=(k,a,sfx)=>a.map(v=>`<button class="${sc[k]===v?'active':''}" style="padding:3px 7px" onclick="scSet('${k}',${v})">${v}${sfx}</button>`).join('');
+  bar2.innerHTML=`<div class="row">SIM $ <input type="number" step="any" style="width:80px;padding:4px" placeholder="auto ${recommendedStake().toFixed(2)}" value="${sc.amt>0?sc.amt:''}" onchange="scSet('amt',+this.value||0)"> <span class="muted">saldo $${riskCfg.bank} · tope $${(+riskCfg.stop).toFixed(2)}</span></div><div class="row">SL ${chips('sl',[0.3,0.5,1],'%')} TP ${chips('tp',[0.5,1,2],'%')}</div>
+  <div class="row"><label><input type="checkbox" style="width:auto" ${sc.up?'checked':''} onchange="scSet('up',this.checked)">↑</label><label><input type="checkbox" style="width:auto" ${sc.down?'checked':''} onchange="scSet('down',this.checked)">↓</label><button class="green" style="flex:1" ${sc.up?'':'disabled'} onclick="scOpen('SUBIR')">Compra SIM</button><button class="danger" style="flex:1" ${sc.down?'':'disabled'} onclick="scOpen('BAJAR')">Venta SIM</button></div>`
+  +sc.pos.filter(p=>p.pnl==null).map(p=>`<div class="row">${p.sym.replace('USDT','')} ${p.dir} $${p.amt} · ${Hub.px[p.sym]?movPct(p,Hub.px[p.sym].price).toFixed(2):'--'}% <button onclick="scClose(${p.t})">Cerrar</button></div>`).join('')+`<div class="muted">PnL simulado hoy: $${scalpPnlHoy().toFixed(2)}</div>`;
+}
+let scKey='';
+setInterval(()=>{
+  const show=currentUser&&(currentView==='view-15m'||currentView==='view-1h');
+  bar2.style.display=show?'block':'none';
+  sc.pos.filter(p=>p.pnl==null).forEach(p=>{if(!Hub.subs['sc-'+p.sym])Hub.set('sc-'+p.sym,[p.sym.toLowerCase()+'@aggTrade'],()=>{});if(!Hub.fresh(p.sym))return;const m=movPct(p,Hub.px[p.sym].price);if(m<=-p.sl||m>=p.tp)scClose(p.t,Hub.px[p.sym].price);});
+  const key=currentView+sc.pos.filter(p=>p.pnl==null).map(p=>p.t+':'+(Hub.px[p.sym]?.price??'')).join();
+  if(show&&key!==scKey){scKey=key;scRender();}
+},1000);
+scRender();
+/* Verificación manual: plegada, solo respaldo */
+const ref=document.getElementById('refPx'),det=document.createElement('details');det.innerHTML='<summary class="muted">Verificación manual (opcional)</summary>';ref.before(det);det.appendChild(ref);
+
+/* Deportes: favoritos y cuenta regresiva */
+const favs=store('tlg_sport_fav',{});
+function favSport(id,btn){favs[id]=!favs[id];put('tlg_sport_fav',favs);btn.textContent=favs[id]?'★':'☆';}
+function cuenta(t,state){if(state==='in')return 'EN JUEGO';if(state==='post')return 'Terminado';const m=Math.round((t-Date.now())/60000);return m>0?`Faltan ${Math.floor(m/60)}h ${m%60}m`:'Por iniciar / retrasado';}
+function extraSport(e){
+  const c=e.competitions[0],h=c.competitors.find(x=>x.homeAway==='home')||c.competitors[0],a=c.competitors.find(x=>x.homeAway==='away')||c.competitors[1];
+  const rh=recWinPct(h.records?.[0]?.summary),ra=recWinPct(a.records?.[0]?.summary),o=c.odds?.[0];
+  const rec=rh==null||ra==null||e.__hasDraw||Math.abs(rh-ra)<.1?'Sin señal clara':'Referencia por récord: '+(rh>ra?h:a).team.displayName;
+  const st=e.status?.type?.state;
+  return `<div class="sport-meta"><button onclick="event.stopPropagation();favSport('${e.id}',this)">${favs[e.id]?'★':'☆'}</button> ${new Date(e.date).toLocaleDateString()} · <b data-start="${Date.parse(e.date)}" data-state="${st}">${cuenta(Date.parse(e.date),st)}</b><br>Local: ${h.team.shortDisplayName} ${h.records?.[0]?.summary||'-'} · Visita: ${a.team.shortDisplayName} ${a.records?.[0]?.summary||'-'}<br>Casa: ${o?`${o.provider?.name||'ESPN'} ${o.details||''}`:'sin cuota publicada'} · ${rec}</div>`;
+}
+setInterval(()=>document.querySelectorAll('[data-start]').forEach(e=>e.textContent=cuenta(+e.dataset.start,e.dataset.state)),30000);
+
+/* ===== SALDO INICIAL DEL DÍA ===== */
+const DAYCAP_KEY='tlg_day_cap';
+const dayCap=()=>store(DAYCAP_KEY,null);
+function applyDayCap(cap,stopPct){
+  riskCfg.bank=cap;riskCfg.stopPct=stopPct;riskCfg.stop=+(cap*stopPct/100).toFixed(4);
+  put(DAYCAP_KEY,{date:new Date().toDateString(),cap,stopPct});put(RISK_KEY,riskCfg);
+}
+function saveDayModal(){
+  const cap=parseFloat(document.getElementById('dcCap').value),p=parseFloat(document.getElementById('dcStop').value);
+  if(!(cap>0)||!(p>0&&p<=100))return toast('Escribe un saldo mayor que 0 y un tope entre 0 y 100 %');
+  applyDayCap(cap,p);document.getElementById('dayModal').remove();loadRiskInputs();updateGuardBanner();scRender();
+}
+function askDayCap(){
+  if(!currentUser||document.getElementById('dayModal'))return;
+  const d=dayCap();
+  if(d&&d.date===new Date().toDateString()){if(riskCfg.bank!==d.cap||riskCfg.stopPct!==d.stopPct)applyDayCap(d.cap,d.stopPct);return;}
+  const m=document.createElement('div');m.id='dayModal';m.className='modal';
+  m.innerHTML=`<div class="glass col" style="margin-top:60px"><strong>Saldo inicial de hoy (USDT)</strong><input id="dcCap" type="number" inputmode="decimal" step="any" value="${d?.cap??5}"><span class="muted">Tope de pérdida del día (% del saldo)</span><input id="dcStop" type="number" inputmode="decimal" step="any" value="${d?.stopPct??20}"><button class="primary" onclick="saveDayModal()">Empezar el día</button></div>`;
+  document.body.appendChild(m);
+}
+setInterval(askDayCap,1000);
 
 const savedUser=localStorage.getItem(SESSION_KEY);
 if(savedUser){try{const u=JSON.parse(savedUser);if(u&&u.email)setTimeout(()=>openApp(u),0);}catch{localStorage.removeItem(SESSION_KEY);}}
