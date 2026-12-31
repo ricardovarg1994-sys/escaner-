@@ -848,7 +848,7 @@ function calcEvInfo(pUp,dir){
 function renderBreakdown(){
   const box=document.getElementById('breakdownBox');if(!box)return;
   const today=new Date().toDateString();
-  const list=signalHistory.filter(e=>new Date(e.t).toDateString()===today&&e.iv==='5m'&&(e.status==='win'||e.status==='lose'));
+  const list=signalHistory.filter(e=>new Date(e.t).toDateString()===today&&e.iv===ivString()&&e.sym===psym&&(e.status==='win'||e.status==='lose'));
   if(!list.length){box.innerHTML='<div class="muted">Aún sin entradas cerradas hoy.</div>';return;}
   const agg=(rows)=>{
     const w=rows.filter(x=>x.status==='win').length,l=rows.length-w;
@@ -871,19 +871,7 @@ function renderBreakdown(){
     +Object.keys(byHour).sort().map(k=>row('Hora '+k,agg(byHour[k]))).join('')
     +`</tbody></table>`;
 }
-function openEntryChart(sym,iv){
-  if(iv==='15m'||iv==='1h'||iv==='1d'){
-    const sel=document.getElementById(iv==='15m'?'s15Sym':iv==='1h'?'s1hSym':'s1dSym');
-    if(sel)sel.value=sym;
-    showView('view-'+iv);
-    reloadTfView(iv);
-  }else{
-    document.getElementById('ps').value=sym;
-    showView('view-signals');
-    cambiarPred();
-  }
-  window.scrollTo({top:0,behavior:'smooth'});
-}
+let openEntryChart;
 async function runBacktestUI(iv){
   const outId=iv==='5m'?'bt5Out':(iv==='15m'?'bt15mOut':(iv==='1h'?'bt1hOut':'bt1dOut'));
   const el=document.getElementById(outId);if(!el)return;
@@ -1259,7 +1247,8 @@ function evaluarSenal(){
 
   const btcDragActive=(psym!=='BTCUSDT'&&Date.now()<(window.__btcDragUntil||0));
   const btcDragMsg=btcDragActive?`⚡ BTC tuvo un sacudón (${window.__btcDragTxt||'fuerte'}) — espera ${Math.ceil(((window.__btcDragUntil||0)-Date.now())/1000)}s antes de entrar en ${psym.replace('USDT','')}.`:'';
-  const blockedReason=guard.blocked?guard.msg:(btcDragActive?btcDragMsg:(haz.hazard?`Mercado peligroso: ${haz.reason}. Espera la siguiente vela.`:(counterTrend?'Señal contra tendencia 15m y 1h (alto riesgo de rebote falso).':'')));
+  const sinVentaja=(isBuy||isSell)&&!(conflOK(psym,dir)&&ev.status==='OK');
+  const blockedReason=guard.blocked?guard.msg:sinVentaja?'Neutral / Sin ventaja suficiente (2m+15m o cuota no favorables).':(btcDragActive?btcDragMsg:(haz.hazard?`Mercado peligroso: ${haz.reason}. Espera la siguiente vela.`:(counterTrend?'Señal contra tendencia 15m y 1h (alto riesgo de rebote falso).':'')));
 
   if(blockedReason){
     badge.textContent=guard.blocked?'PAUSA':'ESPERAR';badge.className='badge warn';
@@ -1391,7 +1380,7 @@ function renderTodayEntries(){
       else if(e.status==='manual-needed'){cls='warn';txt='ESPERANDO RESULTADO';}
       const mo=e.maxOdds?` · máx≤${e.maxOdds}%`:'';
       const simTag=e.sim?` · 🧪SIM ${e.simOdds||riskCfg.evOdds}%`:'';
-      return `<div class="coin-row" onclick="openEntryChart('${e.sym}','${e.iv}')"><div class="coin-icon"><img src="${iconFor(e.sym.replace('USDT',''))}"></div><div style="flex:1"><strong>${e.sym.replace('USDT','')}/USDT</strong><div class="muted">${new Date(e.t).toLocaleTimeString()} · ${e.dir} · ${e.conf}%${mo}${simTag}${margin}</div></div><span class="badge ${cls}">${txt}</span><input class="entry-input" type="number" step="0.01" placeholder="±$" value="${e.manual!=null?e.manual:''}" onclick="event.stopPropagation()" onchange="setManual(${e.candleStart},'${e.sym}','${e.iv}',this.value)"></div>`;
+      return `<div class="coin-row" onclick="openEntryChart('${e.sym}','${e.iv}',${e.candleStart})"><div class="coin-icon"><img src="${iconFor(e.sym.replace('USDT',''))}"></div><div style="flex:1"><strong>${e.sym.replace('USDT','')}/USDT</strong><div class="muted">${new Date(e.t).toLocaleTimeString()} · ${e.dir} · ${e.conf}%${mo}${simTag}${margin}</div></div><span class="badge ${cls}">${txt}</span><input class="entry-input" type="number" step="0.01" placeholder="±$" value="${e.manual!=null?e.manual:''}" onclick="event.stopPropagation()" onchange="setManual(${e.candleStart},'${e.sym}','${e.iv}',this.value)"></div>`;
     }).join("")
     :'<div class="muted">Sin entradas hoy.</div>';
   renderBreakdown();
@@ -1485,7 +1474,7 @@ function evalTfSignal(iv){
   const badge=document.getElementById(id+'Badge'),dec=document.getElementById(id+'Decision');
   const up=pUp>=.70,dn=(1-pUp)>=.70;
   const conf=Math.round(up?pUp*100:(1-pUp)*100);
-  if(up||dn){
+  if((up||dn)&&conflOK(st.sym,up?'SUBIR':'BAJAR')&&calcEvInfo(pUp,up?'SUBIR':'BAJAR').status==='OK'){
     const dir=up?'SUBIR':'BAJAR';
     badge.textContent=`${dir} ${conf}%`;
     badge.className='badge ok';
@@ -1513,7 +1502,7 @@ function evalTfSignal(iv){
   }else{
     badge.textContent=`NO ENTRAR ${Math.max(Math.round(pUp*100),Math.round((1-pUp)*100))}%`;
     badge.className='badge no';
-    dec.innerHTML='Sin consenso claro (<70%).';
+    dec.innerHTML='Neutral / Sin ventaja suficiente.';
   }
 }
 function resolverPendientesTf(iv){
@@ -1547,7 +1536,7 @@ function updateTfStats(iv){
       if(e.status==='win'){cls='ok';txt='ACIERTO';margin=e.delta!=null?` · ${e.delta>=0?'+':'−'}$${Math.abs(e.delta).toFixed(2)}`:'';}
       else if(e.status==='lose'){cls='no';txt='FALLO';margin=e.delta!=null?` · ${e.delta>=0?'+':'−'}$${Math.abs(e.delta).toFixed(2)}`:'';}
       else if(e.status==='manual-needed'){cls='warn';txt='ESPERANDO RESULTADO';}
-      return `<div class="coin-row" onclick="openEntryChart('${e.sym}','${e.iv}')"><div class="coin-icon"><img src="${iconFor(e.sym.replace('USDT',''))}"></div><div style="flex:1"><strong>${e.sym.replace('USDT','')}/USDT</strong><div class="muted">${new Date(e.t).toLocaleTimeString()} · ${e.dir} · ${e.conf}%${margin}</div></div><span class="badge ${cls}">${txt}</span></div>`;
+      return `<div class="coin-row" onclick="openEntryChart('${e.sym}','${e.iv}',${e.candleStart})"><div class="coin-icon"><img src="${iconFor(e.sym.replace('USDT',''))}"></div><div style="flex:1"><strong>${e.sym.replace('USDT','')}/USDT</strong><div class="muted">${new Date(e.t).toLocaleTimeString()} · ${e.dir} · ${e.conf}%${margin}</div></div><span class="badge ${cls}">${txt}</span></div>`;
     }).join("")
     :'<div class="muted">Sin entradas hoy en esta temporalidad.</div>';
 }
@@ -2095,7 +2084,7 @@ async function bgMonitorTick(){
           if(guard.blocked||haz.hazard)continue;
           const [wMin,wMax]=conf>=85?effectiveWindow(W,true):alertWindowSec(W);
           const inWin=(left>=wMin&&left<=wMax)||(left>=alertWindowSec(W)[0]&&left<=alertWindowSec(W)[1]);
-          if(conf>=75&&inWin&&left>=15&&!signalHistory.some(h=>h.candleStart===c[0]&&h.sym===sym&&h.iv===iv)){
+          if(conflOK(sym,dir)&&calcEvInfo(pUp,dir).status==='OK'&&conf>=75&&inWin&&left>=15&&!signalHistory.some(h=>h.candleStart===c[0]&&h.sym===sym&&h.iv===iv)){
             const maxOdds=Math.max(5,Math.min(95,conf-riskCfg.minEdge));
             signalHistory.unshift({t:Date.now(),candleStart:c[0],sym,iv,dir,conf,open,maxOdds,status:'pending',manual:null});
             if(signalHistory.length>120)signalHistory.pop();
@@ -2306,7 +2295,7 @@ async function resync(ws){
 window.addEventListener('offline',()=>{if(Hub.ws)Hub.retry();});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Hub.ws&&Date.now()-Hub.last>STALE_MS)Hub.retry();});
 function estadoRed(sym){return !navigator.onLine||!Hub.ready||Hub.ws?.readyState!==1?'RECONNECTING':(Hub.fresh(sym)?'LIVE':'STALE');}
-function puedeSenal(sym){return estadoRed(sym)==='LIVE'&&!(window.priceState?.sym===sym&&window.priceState.state==='SOURCE_MISMATCH');}
+function puedeSenal(sym){if(sym!=='BTCUSDT'&&Date.now()<pausaBTC)return false;return estadoRed(sym)==='LIVE'&&!(window.priceState?.sym===sym&&window.priceState.state==='SOURCE_MISMATCH');}
 const timers={};
 function every(n,fn,ms){clearInterval(timers[n]);timers[n]=setInterval(fn,ms);}
 /* Gráfica principal */
@@ -2405,6 +2394,8 @@ function pintar(cv,k,a,b,o={}){
     x.strokeStyle=x.fillStyle=col;x.beginPath();x.moveTo(X(i),Y(c[3]));x.lineTo(X(i),Y(c[4]));x.stroke();
     x.fillRect(X(i)-cw*.33,Y(Math.max(c[1],c[2])),cw*.66,Math.max(1,Math.abs(Y(c[1])-Y(c[2]))));});
   [[7,'#facc15'],[25,'#c084fc']].forEach(([p,col])=>{x.strokeStyle=col;x.beginPath();let go=false;for(let i=Math.max(a,p-1);i<Math.min(b,k.length);i++){let s=0;for(let j=i-p+1;j<=i;j++)s+=k[j][2];const px=X(i-a),py=Y(s/p);go?x.lineTo(px,py):x.moveTo(px,py);go=true;}x.stroke();});
+  const se=(o.marks||[]).find(e=>window.selEntry&&e.candleStart===window.selEntry.t&&e.sym===window.selEntry.sym);
+  if(se){const i=k.findIndex(c=>c[0]===se.candleStart)-a;if(i>=0&&i<n){x.fillStyle='rgba(253,224,71,.18)';x.fillRect(X(i)-cw/2,T,cw,ph);x.strokeStyle='#fde047';x.lineWidth=2;x.strokeRect(X(i)-cw/2-1,Y(k[i+a][3])-4,cw+2,Y(k[i+a][4])-Y(k[i+a][3])+8);x.lineWidth=1;x.fillStyle='#fde047';x.fillText('ENTRADA '+se.dir,Math.max(L,Math.min(X(i)-30,W-R-80)),T+34);}}
   const pats=patrones(k.slice(0,-1)),iP=k.length-2-a;
   if(pats.length&&iP>=0&&iP<n){const dir=pats[0].dir,col=dir>0?'38,194,129':'240,82,95';x.fillStyle=`rgba(${col},.13)`;x.fillRect(X(iP)-cw*1.5,T,cw*2,ph);x.fillStyle=`rgb(${col})`;x.fillText(pats[0].n,Math.max(L,Math.min(X(iP)-40,W-R-110)),T+9);}
   const linea=(p,col,txt,dash)=>{x.setLineDash(dash);x.strokeStyle=col;x.beginPath();x.moveTo(L,Y(p));x.lineTo(W-R,Y(p));x.stroke();x.setLineDash([]);x.fillStyle=col;x.fillRect(W-R,Y(p)-7,R,14);x.fillStyle='#07101c';x.fillText(txt,W-R+3,Y(p)+3);};
@@ -2521,7 +2512,10 @@ const saveSc=()=>{sc.pos=sc.pos.slice(-50);put('tlg_scalp_v1',sc);};
 if(!store('tlg_amt_auto',0)){sc.amt=0;put('tlg_amt_auto',1);saveSc();}
 const scalpPnlHoy=()=>sc.pos.filter(p=>p.pnl!=null&&new Date(p.end).toDateString()===new Date().toDateString()).reduce((s,p)=>s+p.pnl,0);
 function scSet(k,v){sc[k]=v;saveSc();scRender();}
+let pend=null;
+function scAsk(dir){pend=pend===dir?null:dir;scRender();}
 function scOpen(dir){
+  pend=null;scRender();
   const sym=getActiveSym();
   if(!puedeSenal(sym))return toast('Sin precio en vivo');
   if(evaluateRiskGuard().blocked)return toast(evaluateRiskGuard().msg);
@@ -2531,24 +2525,34 @@ function scOpen(dir){
   if(!(amt>0))return toast('Saldo insuficiente');
   if(amt>max+1e-9)return toast('Monto supera tu riesgo por entrada: $'+max.toFixed(2));
   if(amt>quedan+1e-9)return toast('Supera lo que queda del tope diario: $'+Math.max(0,quedan).toFixed(2));
-  sc.pos.push({sym,dir,amt,lev:+document.getElementById('lev').value||1,sl:sc.sl,tp:sc.tp,entry:Hub.px[sym].price,t:Date.now()});
+  sc.pos.push({sym,dir,amt,lev:+document.getElementById('lev').value||1,sl:sc.sl,tp:sc.tp,entry:Hub.px[sym].price,t:Date.now(),iv:activeTf(),vence:(Math.floor(Date.now()/1000/activeWinSec())+1)*activeWinSec()*1000,why:(r=>r?`${r.pat}: ${r.motivo}. ${r.detalle}. ${r.confl}`:'')(lectura())});
   Hub.set('sc-'+sym,[sym.toLowerCase()+'@aggTrade'],()=>{});saveSc();scRender();
 }
+function previa(dir){
+  const px=Hub.px[getActiveSym()]?.price;if(!px)return '<div>Sin precio en vivo</div>';
+  const amt=sc.amt>0?sc.amt:recommendedStake(),lev=+document.getElementById('lev').value||1,d=dir==='SUBIR'?1:-1,f=v=>v.toFixed(px>100?2:4);
+  return `<div class="verdict-box">${dir} ${getActiveSym()} $${amt} x${lev}<br>Entrada ≈ ${f(px)}<br><span style="color:#fca5a5">SL ${f(px*(1-d*sc.sl/100))} (≈ −$${(amt*lev*sc.sl/100).toFixed(3)})</span><br><span style="color:#86efac">TP ${f(px*(1+d*sc.tp/100))} (≈ +$${(amt*lev*sc.tp/100).toFixed(3)})</span><br><button class="primary" style="width:100%" onclick="scOpen('${dir}')">Confirmar entrada SIM</button></div>`;
+}
+const pnlDia=()=>scalpPnlHoy()+signalHistory.filter(e=>new Date(e.t).toDateString()===new Date().toDateString()).reduce((a,e)=>a+(e.manual||0),0);
+function scManual(sign){const i=document.getElementById('resMan'),v=Math.abs(parseFloat(i.value));if(!(v>0))return toast('Escribe el monto');i.blur();sc.pos.push({sym:getActiveSym(),dir:'MANUAL',amt:0,pnl:sign*v,t:Date.now(),end:Date.now()});saveSc();updateGuardBanner();scRender();}
+function scUndo(){const i=sc.pos.map(p=>p.dir).lastIndexOf('MANUAL');if(i<0)return;sc.pos.splice(i,1);saveSc();updateGuardBanner();scRender();}
 const movPct=(p,px)=>(px-p.entry)/p.entry*100*(p.dir==='SUBIR'?1:-1);
 function scClose(t,px){const p=sc.pos.find(x=>x.t===t);if(!p||p.pnl!=null)return;const price=px??(Hub.fresh(p.sym)?Hub.px[p.sym].price:null);if(!price)return toast('Sin precio en vivo');p.pnl=+Math.max(-p.amt,p.amt*p.lev*movPct(p,price)/100-p.amt*p.lev*0.001).toFixed(4);p.end=Date.now();Hub.del('sc-'+p.sym);saveSc();updateGuardBanner();scRender();}
-const bar2=box('position:fixed;left:8px;right:82px;bottom:70px;z-index:35;background:#0b1220;font-size:11.5px;display:none;margin:0');document.body.appendChild(bar2);
+const bar2=box('background:#0b1220;font-size:12px;display:none;margin:8px 0');document.body.appendChild(bar2);
 function scRender(){
   if(bar2.contains(document.activeElement)&&document.activeElement.type==='number')return;
   const chips=(k,a,sfx)=>a.map(v=>`<button class="${sc[k]===v?'active':''}" style="padding:3px 7px" onclick="scSet('${k}',${v})">${v}${sfx}</button>`).join('');
   bar2.innerHTML=`<div class="row">SIM $ <input type="number" step="any" style="width:80px;padding:4px" placeholder="auto ${recommendedStake().toFixed(2)}" value="${sc.amt>0?sc.amt:''}" onchange="scSet('amt',+this.value||0)"> <span class="muted">saldo $${riskCfg.bank} · tope $${(+riskCfg.stop).toFixed(2)}</span></div><div class="row">SL ${chips('sl',[0.3,0.5,1],'%')} TP ${chips('tp',[0.5,1,2],'%')}</div>
-  <div class="row"><label><input type="checkbox" style="width:auto" ${sc.up?'checked':''} onchange="scSet('up',this.checked)">↑</label><label><input type="checkbox" style="width:auto" ${sc.down?'checked':''} onchange="scSet('down',this.checked)">↓</label><button class="green" style="flex:1" ${sc.up?'':'disabled'} onclick="scOpen('SUBIR')">Compra SIM</button><button class="danger" style="flex:1" ${sc.down?'':'disabled'} onclick="scOpen('BAJAR')">Venta SIM</button></div>`
-  +sc.pos.filter(p=>p.pnl==null).map(p=>`<div class="row">${p.sym.replace('USDT','')} ${p.dir} $${p.amt} · ${Hub.px[p.sym]?movPct(p,Hub.px[p.sym].price).toFixed(2):'--'}% <button onclick="scClose(${p.t})">Cerrar</button></div>`).join('')+`<div class="muted">PnL simulado hoy: $${scalpPnlHoy().toFixed(2)}</div>`;
+  <div class="row"><label><input type="checkbox" style="width:auto" ${sc.up?'checked':''} onchange="scSet('up',this.checked)">↑</label><label><input type="checkbox" style="width:auto" ${sc.down?'checked':''} onchange="scSet('down',this.checked)">↓</label><button class="green" style="flex:1" ${sc.up?'':'disabled'} onclick="scAsk('SUBIR')">Compra SIM</button><button class="danger" style="flex:1" ${sc.down?'':'disabled'} onclick="scAsk('BAJAR')">Venta SIM</button></div>`
+  +sc.pos.filter(p=>p.pnl==null).map(p=>`<div class="row">${p.sym.replace('USDT','')} ${p.dir} $${p.amt} · ${Hub.px[p.sym]?movPct(p,Hub.px[p.sym].price).toFixed(2):'--'}% <button onclick="scClose(${p.t})">Cerrar</button></div>`).join('')+``+(pend?previa(pend):'')+`<div class="muted">SL: cierra si el precio va en tu contra ese %. TP: cierra si va a favor. Si no toca ninguno, cierra al terminar la vela.</div>
+  <div class="row" style="flex-wrap:nowrap"><input id="resMan" type="number" step="any" placeholder="Resultado, ej. -2"><button onclick="scManual(-1)">Pérdida</button><button onclick="scManual(1)">Ganancia</button></div><b>Balance de hoy: $${(riskCfg.bank+pnlDia()).toFixed(2)}</b> <span class="muted">(${pnlDia()>=0?'+':''}${pnlDia().toFixed(2)})</span> <button style="padding:2px 6px" onclick="scUndo()">Deshacer manual</button>`;
 }
 let scKey='';
 setInterval(()=>{
-  const show=currentUser&&(currentView==='view-15m'||currentView==='view-1h');
+  const show=currentUser&&['view-signals','view-15m','view-1h','view-1d'].includes(currentView);
+  const cv=document.getElementById({'view-signals':'pc','view-15m':'s15Canvas','view-1h':'s1hCanvas','view-1d':'s1dCanvas'}[currentView]);if(cv&&bar2.previousElementSibling!==cv){cv.after(bar2);scKey='';}
   bar2.style.display=show?'block':'none';
-  sc.pos.filter(p=>p.pnl==null).forEach(p=>{if(!Hub.subs['sc-'+p.sym])Hub.set('sc-'+p.sym,[p.sym.toLowerCase()+'@aggTrade'],()=>{});if(!Hub.fresh(p.sym))return;const m=movPct(p,Hub.px[p.sym].price);if(m<=-p.sl||m>=p.tp)scClose(p.t,Hub.px[p.sym].price);});
+  sc.pos.filter(p=>p.pnl==null).forEach(p=>{if(!Hub.subs['sc-'+p.sym])Hub.set('sc-'+p.sym,[p.sym.toLowerCase()+'@aggTrade'],()=>{});if(!Hub.fresh(p.sym))return;const m=movPct(p,Hub.px[p.sym].price);if(m<=-p.sl||m>=p.tp||(p.vence&&Date.now()>=p.vence))scClose(p.t,Hub.px[p.sym].price);});
   const key=currentView+sc.pos.filter(p=>p.pnl==null).map(p=>p.t+':'+(Hub.px[p.sym]?.price??'')).join();
   if(show&&key!==scKey){scKey=key;scRender();}
 },1000);
@@ -2590,6 +2594,151 @@ function askDayCap(){
   document.body.appendChild(m);
 }
 setInterval(askDayCap,1000);
+
+/* ===== CONFLUENCIA 2m+15m, LECTURA, FLECHA, VELA MARCADA ===== */
+const confl={};
+const dirEma=c=>{const e=p=>c.reduce((a,v)=>v*2/(p+1)+a*(1-2/(p+1)),c[0]);const t=Math.sign(e(7)-e(25));return t===Math.sign(c[c.length-1]-c[c.length-4])?t:0;};
+async function calcConfl(sym){
+  try{
+    const [a,b]=await Promise.all(['1m&limit=240','15m&limit=60'].map(q=>apiSpot(`/klines?symbol=${sym}&interval=${q}`)));
+    const m2={};a.forEach(x=>m2[Math.floor(x[0]/120000)]=+x[4]);
+    confl[sym]={m2:dirEma(Object.values(m2)),m15:dirEma(b.map(x=>+x[4])),at:Date.now()};
+  }catch{}
+}
+function conflOK(sym,dir){const c=confl[sym],d=dir==='SUBIR'?1:-1;return !!c&&Date.now()-c.at<20000&&c.m2===d&&c.m15===d;}
+every('confl',()=>{if(currentUser)[...new Set([getActiveSym(),...BG_COINS.filter(coinOn)])].forEach(calcConfl);},6000);
+const kAct=()=>['view-15m','view-1h','view-1d'].includes(currentView)?tfState[activeTf()]?.k:pk;
+const MOTIVO={'Ruptura alcista':'el cierre superó el máximo de las 20 velas previas','Ruptura bajista':'el cierre perdió el mínimo de las 20 velas previas','Envolvente alcista':'una vela verde cubrió todo el cuerpo de la roja anterior','Envolvente bajista':'una vela roja cubrió todo el cuerpo de la verde anterior','Martillo':'cuerpo pequeño y mecha inferior larga: rechazo de precios bajos','Estrella fugaz':'cuerpo pequeño y mecha superior larga: rechazo de precios altos'};
+function lectura(){
+  const k=kAct(),sym=getActiveSym();if(!k||k.length<31)return null;
+  const ind=calcIndicators(k,activeWinSec()),p=patrones(k.slice(0,-1))[0],c=confl[sym],fl=v=>v>0?'↑':v<0?'↓':'–';
+  return {tend:ind.e7>ind.e25?1:-1,lateral:ind.tense,pat:p?p.n:'Sin patrón claro',motivo:p?MOTIVO[p.n]:'ninguna de las estructuras vigiladas se formó en la última vela cerrada',
+    detalle:`EMA7 ${ind.e7>ind.e25?'sobre':'bajo'} EMA25 · RSI ${ind.rsi.toFixed(0)} · ADX ${ind.adx.toFixed(0)} · Vol ${ind.volRel.toFixed(2)}x`,
+    confl:c?`2m ${fl(c.m2)} · 15m ${fl(c.m15)} ${c.m2&&c.m2===c.m15?'ALINEADAS':'SIN ALINEAR'}`:'2m/15m: cargando'};
+}
+const lec=box('margin:0 0 8px;font-size:12px;line-height:1.5');sync.after(lec);
+const chips=box('margin:0 0 8px;display:flex;gap:4px;padding:6px');lec.before(chips);
+function elegirMoneda(c){
+  const sym=c+'USDT';window.selEntry=null;
+  const sel={'view-15m':'s15Sym','view-1h':'s1hSym','view-1d':'s1dSym'}[currentView];
+  if(sel){const e=document.getElementById(sel);if(![...e.options].some(o=>o.value===sym))e.add(new Option(c,sym));e.value=sym;reloadTfView(activeTf());}
+  else{document.getElementById('ps').value=sym;if(currentView!=='view-signals')showView('view-signals');cambiarPred();}
+  tickUI();
+}
+const flecha=document.createElement('div');flecha.style.cssText='position:fixed;left:10px;top:42%;z-index:36;padding:6px 10px;border-radius:14px;background:#0b1220e6;font-weight:900;text-align:center;pointer-events:none';document.body.appendChild(flecha);
+const curso=box('margin:0 0 8px;font-size:12px;display:none');lec.after(curso);
+function tickUI(){
+  if(!currentUser){flecha.style.display='none';return;}
+  const sym=getActiveSym(),coin=sym.replace('USDT',''),r=lectura(),px=Hub.px[sym]?.price;
+  const html=COINS.map(c=>`<button class="${c===coin?'active':''}" style="flex:1;padding:6px 2px" onclick="elegirMoneda('${c}')">${c}</button>`).join('');
+  if(chips.dataset.c!==coin){chips.innerHTML=html;chips.dataset.c=coin;}
+  flecha.style.display=r?'block':'none';
+  if(r){const col=r.lateral?'#fcd34d':r.tend>0?'#22c55e':'#ef4444';flecha.style.color=col;flecha.innerHTML=`<div style="font-size:34px;line-height:1">${r.lateral?'↔':r.tend>0?'↑':'↓'}</div>${coin} ${activeTf()}`;}
+  const ok=['SUBIR','BAJAR'].some(d=>conflOK(sym,d));
+  lec.innerHTML=r?`<b>${coin} ${activeTf()} · Patrón: ${r.pat}</b><br>Motivo: ${r.motivo}.<br>${r.detalle}<br><b style="color:${ok?'#86efac':'#fcd34d'}">${r.confl}</b>${ok?' (falta consenso ≥70 % y cuota favorable)':' → Neutral / Sin ventaja suficiente'}`:'Cargando lectura…';
+  signalHistory.forEach(h=>{if(!h.why&&h.sym===sym&&h.iv===activeTf()&&h.status==='pending'&&Date.now()-h.t<15000&&r){h.why=`${r.pat}: ${r.motivo}. ${r.detalle}. ${r.confl}. Consenso ${h.conf}%`;try{localStorage.setItem(HISTORY_KEY,JSON.stringify(signalHistory));}catch{}}});
+  const abiertas=[...signalHistory.filter(h=>h.sym===sym&&h.status==='pending').map(h=>({t:h.t,dir:h.dir,iv:h.iv,entry:h.open,why:h.why})),...sc.pos.filter(p=>p.sym===sym&&p.pnl==null)];
+  curso.style.display=abiertas.length?'block':'none';
+  curso.innerHTML=abiertas.slice(0,3).map(a=>`<b>EN CURSO · ${a.dir} ${a.iv||''}</b> (${new Date(a.t).toLocaleTimeString()})<br>Al entrar (fijo): ${a.why||'no se guardó la lectura'}<br>Referencia $${a.entry} → ahora <b>$${px??'--'}</b>`).join('<hr>');
+}
+setInterval(tickUI,1000);
+/* Leyendas de temporalidad */
+[['view-15m','nav-15m','Vista 15m: cada vela dura 15 minutos. Gráfico, señal y aciertos se calculan solo con velas de 15m.'],['view-1h','nav-1h','Vista 1h: cada vela dura 1 hora. Gráfico, señal y aciertos se calculan solo con velas de 1h.']].forEach(([v,n,t])=>{const e=box('margin:0 0 8px;font-size:12px');e.textContent=t+' El filtro para disparar señal es la confluencia 2m + 15m.';document.getElementById(v).prepend(e);document.getElementById(n).title=t;});
+/* Abrir una entrada y centrar su vela */
+openEntryChart=function(sym,iv,t){
+  window.selEntry={sym,t};
+  if(['15m','1h','1d'].includes(iv)){const e=document.getElementById({'15m':'s15Sym','1h':'s1hSym','1d':'s1dSym'}[iv]);if(![...e.options].some(o=>o.value===sym))e.add(new Option(sym,sym));e.value=sym;showView('view-'+iv);}
+  else{document.getElementById('ivs').value=iv;document.getElementById('ps').value=sym;showView('view-signals');cambiarPred();}
+  let n=0;const w=setInterval(()=>{
+    const st=tfState[iv],k=['15m','1h','1d'].includes(iv)?st?.k:pk,i=k?k.findIndex(c=>c[0]===t):-1;
+    if(i>=0&&getActiveSym()===sym){clearInterval(w);const a=Math.max(0,i-20),b=Math.min(k.length,a+40);
+      if(['15m','1h','1d'].includes(iv)){st.viewStart=a;st.viewEnd=b;st.userZoom=true;drawTfView(iv);}else{viewStart=a;viewEnd=b;window.__userZoom=true;dibujarVelas();}
+      document.getElementById(['15m','1h','1d'].includes(iv)?{'15m':'s15','1h':'s1h','1d':'s1d'}[iv]+'Canvas':'pc').scrollIntoView({block:'center'});
+    }else if(++n>20){clearInterval(w);toast('Esa vela ya no está entre las 120 cargadas');}
+  },300);
+};
+
+/* ===== POSICIÓN REAL (anotada a mano; no envía órdenes) ===== */
+const TFS=['5m','15m','1h','1d'];let pos=store('tlg_pos_v1',[]);if(!Array.isArray(pos))pos=[];
+const savePos=()=>put('tlg_pos_v1',pos.slice(-300)),abiertas=()=>pos.filter(p=>!p.cerrada),px$=s=>Hub.fresh(s)?Hub.px[s].price:null;
+const pnlPos=(p,px)=>{const q=p.monto*p.lev/p.entrada,bruto=(px-p.entrada)*q*p.dir;return bruto-(p.monto*p.lev+q*px)*p.fee/100;};
+function modal(html){cerrarModal();const m=document.createElement('div');m.id='posModal';m.className='modal';m.innerHTML=`<div class="glass col" style="margin-top:20px;max-height:88vh;overflow:auto">${html}<button onclick="cerrarModal()">Cancelar</button></div>`;document.body.appendChild(m);}
+function cerrarModal(){document.getElementById('posModal')?.remove();}
+const num=id=>parseFloat(document.getElementById(id).value);
+const campo=(id,t,v)=>`<label class="muted">${t}<input id="${id}" type="number" step="any" inputmode="decimal" value="${v??''}"></label>`;
+function modalEntrada(){
+  const sym=getActiveSym();
+  modal(`<strong>Compré / Entré · ${sym}</strong><select id="mTipo"><option value="spot">Spot (compra)</option><option value="long">Futuros LONG</option><option value="short">Futuros SHORT</option></select>${campo('mPx','Precio real de entrada',px$(sym))}${campo('mAmt','Monto / margen (USDT)')}${campo('mLev','Apalancamiento (solo futuros)',1)}${campo('mFee','Comisión por lado (%)',0.1)}${campo('mSl','Stop Loss (precio)')}${campo('mTp','Take Profit (precio)')}<button class="primary" onclick="guardarEntrada('${sym}')">Guardar posición</button>`);
+}
+function guardarEntrada(sym){
+  const tipo=document.getElementById('mTipo').value,dir=tipo==='short'?-1:1,entrada=num('mPx'),monto=num('mAmt'),sl=num('mSl')||null,tp=num('mTp')||null;
+  if(!(entrada>0&&monto>0))return toast('Falta precio o monto');
+  if((sl&&(sl-entrada)*dir>=0)||(tp&&(tp-entrada)*dir<=0))return toast('SL o TP están del lado equivocado');
+  const r=lectura();
+  pos.push({id:Date.now(),sym,tipo,dir,entrada,monto,lev:tipo==='spot'?1:num('mLev')||1,fee:num('mFee')||0,sl,tp,mae:0,mfe:0,tfs:{'5m':true,'15m':true,'1h':false,'1d':false},ign:{},visto:{},alerta:'',snap:r?`${r.pat}. ${r.detalle}. ${r.confl}`:'',feed:px$(sym)});
+  savePos();cerrarModal();pintarPos();
+}
+function modalSalida(id){
+  const p=pos.find(x=>x.id===id);
+  modal(`<strong>Cerrar / Vendí · ${p.sym}</strong>${campo('mOut','Precio real de salida',px$(p.sym))}<select id="mCausa"><option value="">Sin causa de fallo</option><option>Entrada tardía</option><option>Falsa ruptura</option><option>Stop muy ajustado</option><option>Cambio de régimen</option><option>Límite de tiempo</option></select><button class="primary" onclick="guardarSalida(${id})">Confirmar salida</button>`);
+}
+function guardarSalida(id){
+  const p=pos.find(x=>x.id===id),s=num('mOut');if(!p||p.cerrada||!(s>0))return toast('Falta el precio');
+  p.salida=s;p.cerrada=Date.now();p.pnl=+pnlPos(p,s).toFixed(4);
+  p.barrera=p.tp&&(s-p.tp)*p.dir>=0?'TP':p.sl&&(p.sl-s)*p.dir>=0?'SL':document.getElementById('mCausa').value==='Límite de tiempo'?'TIEMPO':'MANUAL';
+  p.causa=document.getElementById('mCausa').value;p.snapSalida=lectura()?.detalle||'';
+  savePos();sc.pos.push({sym:p.sym,dir:'REAL',amt:0,pnl:p.pnl,t:p.id,end:p.cerrada});saveSc();Hub.del('pos-'+p.id);updateGuardBanner();cerrarModal();pintarPos();
+}
+function accion(id,a,tf){const p=pos.find(x=>x.id===id);if(!p)return;
+  if(a==='be'){const f=p.fee/100;p.sl=+(p.entrada*(1+p.dir*2*f)).toFixed(6);toast('SL movido a break-even (cámbialo también en Binance)');}
+  if(a==='ign')p.ign[p.alertaTf]=p.visto[p.alertaTf];
+  if(a==='tf')p.tfs[tf]=!p.tfs[tf];else p.alerta='';
+  savePos();pintarPos();}
+const posBtn=document.createElement('button');posBtn.className='primary';posBtn.style.cssText='width:100%;margin:0 0 8px';posBtn.textContent='Compré / Entré';posBtn.onclick=modalEntrada;
+const posBox=document.createElement('div');chips.after(posBtn,posBox);
+function pintarPos(){
+  posBox.innerHTML=abiertas().map(p=>{const px=px$(p.sym),g=px?pnlPos(p,px):null;
+  return `<div class="verdict-box" style="margin:0 0 8px;font-size:12px"><b>POSICIÓN ACTIVA · ${p.sym} ${p.tipo.toUpperCase()} x${p.lev}</b><br>Entrada ${p.entrada} · Actual ${px??'sin dato'}<br><b style="font-size:16px;color:${g>=0?'#86efac':'#fca5a5'}">${g==null?'--':`${g.toFixed(3)} USDT (${(g/p.monto*100).toFixed(2)}%)`}</b><br>SL ${p.sl??'sin SL'}${p.sl&&px?` · a ${((px-p.sl)*p.dir/px*100).toFixed(2)}%`:''} · TP ${p.tp??'-'}<div class="row">${TFS.map(t=>`<button class="${p.tfs[t]?'active':''}" onclick="accion(${p.id},'tf','${t}')">${p.tfs[t]?'🔔':'🔕'} ${t}</button>`).join('')}</div>${p.alerta?`<div style="color:#fcd34d;font-weight:800">⚠️ ${p.alerta}</div><div class="row"><button onclick="modalSalida(${p.id})">Vendida</button><button onclick="accion(${p.id},'be')">SL a break-even</button><button onclick="accion(${p.id},'ign')">Ignorar 1 vela</button></div>`:''}<button class="danger" style="width:100%" onclick="modalSalida(${p.id})">Cerrar / Vendí</button></div>`;}).join('');
+}
+function avisar(p,msg,tf){p.alerta=msg;p.alertaTf=tf;toast(p.sym+': '+msg);speak(p.sym.replace('USDT','')+': '+msg);savePos();}
+setInterval(()=>{if(!currentUser)return;abiertas().forEach(p=>{
+  if(!Hub.subs['pos-'+p.id])Hub.set('pos-'+p.id,[p.sym.toLowerCase()+'@aggTrade'],()=>{});
+  const px=px$(p.sym);if(!px)return;const m=(px-p.entrada)*p.dir/p.entrada*100;p.mae=Math.min(p.mae,m);p.mfe=Math.max(p.mfe,m);
+  const hit=p.sl&&(p.sl-px)*p.dir>=0?'SL':p.tp&&(px-p.tp)*p.dir>=0?'TP':'';if(hit&&p.hit!==hit){p.hit=hit;avisar(p,'Precio en tu '+hit,'precio');}
+});savePos();if(!document.getElementById('posModal'))pintarPos();},2000);
+setInterval(async()=>{for(const p of abiertas())for(const tf of TFS){if(!p.tfs[tf])continue;try{
+  const k=(await apiSpot(`/klines?symbol=${p.sym}&interval=${tf}&limit=60`)).slice(0,-1).map(x=>x.map(Number)),c=k[k.length-1];
+  if(c[6]<p.id||p.visto[tf]===c[0])continue;p.visto[tf]=c[0];if(p.ign[tf]){delete p.ign[tf];continue;}
+  const d=p.dir,cl=k.map(x=>x[4]),ema=(n,a)=>a.reduce((e,v)=>v*2/(n+1)+e*(1-2/(n+1)),a[0]),prev=k.slice(-21,-1),v=prev.reduce((s,x)=>s+x[5],0)/20,m=[];
+  if(prev.every(x=>d>0?c[4]<x[3]:c[4]>x[2]))m.push(d>0?'pérdida de soporte':'pérdida de resistencia');
+  if((ema(7,cl)-ema(25,cl))*d<0&&(ema(7,cl.slice(0,-1))-ema(25,cl.slice(0,-1)))*d>=0)m.push('cruce de EMAs en contra');
+  if((c[4]-(d>0?Math.min(...k.slice(-6,-1).map(x=>x[3])):Math.max(...k.slice(-6,-1).map(x=>x[2]))))*d<0)m.push('estructura rota');
+  if(c[5]>v*1.5&&(d>0?c[2]-Math.max(c[1],c[4]):Math.min(c[1],c[4])-c[3])>(c[2]-c[3])*.55)m.push('rechazo con volumen');
+  if(m.length)avisar(p,tf+': '+m.join(', '),tf);
+}catch{}}pintarPos();},15000);
+/* Registro */
+const reg=box('margin:0 0 8px;font-size:12px');reg.innerHTML=`<details><summary>Registro de operaciones reales</summary><div id="regOut"></div><textarea id="regJson" rows="3" style="width:100%"></textarea><button onclick="exportarOps()">Copiar registro (JSON)</button></details>`;posBox.after(reg);
+function exportarOps(){const c=pos.filter(p=>p.cerrada),g=c.filter(p=>p.pnl>0).reduce((a,p)=>a+p.pnl,0),l=-c.filter(p=>p.pnl<0).reduce((a,p)=>a+p.pnl,0),t=document.getElementById('regJson');
+  document.getElementById('regOut').textContent=`${c.length} cerradas · aciertos ${c.length?Math.round(c.filter(p=>p.pnl>0).length/c.length*100):0}% · profit factor ${l?(g/l).toFixed(2):'--'}`;t.value=JSON.stringify(pos);t.select();navigator.clipboard?.writeText(t.value).catch(()=>{});}
+/* ===== CONTEXTO DE MERCADO Y PAUSA BTC ===== */
+let pausaBTC=0;const btcHist=[];
+Hub.set('btcShock',['btcusdt@aggTrade'],d=>{const n=Date.now(),p=+d.p;if(!btcHist.length||n-btcHist[btcHist.length-1].n>1000)btcHist.push({n,p});while(btcHist.length&&n-btcHist[0].n>30000)btcHist.shift();if(btcHist.length&&Math.abs(p/btcHist[0].p-1)>.004){if(n>pausaBTC)toast('BTC brusco: señales de altcoins en pausa 60 s');pausaBTC=n+60000;}});
+const ctx=box('margin:0 0 8px;font-size:12px;line-height:1.5');ctx.textContent='Contexto de mercado: cargando…';reg.after(ctx);
+const json=async u=>{try{const r=await fetchT(u);return r.ok?await r.json():null;}catch{return null;}};
+let ctxBusy=false;
+async function tickCtx(){if(!currentUser||ctxBusy)return;ctxBusy=true;const sym=getActiveSym();try{
+  const F='https://fapi.binance.com/fapi/v1/';
+  const [fu,oi,fg,dp]=await Promise.all([json(F+'premiumIndex?symbol='+sym),json(F+'openInterest?symbol='+sym),json('https://api.alternative.me/fng/'),apiSpot(`/depth?symbol=${sym}&limit=100`).catch(()=>null)]);
+  const votos=await Promise.all(TFS.map(async tf=>{try{const k=(await apiSpot(`/klines?symbol=${sym}&interval=${tf}&limit=100`)).slice(0,-1).map(x=>x.map(Number)),cl=k.map(x=>x[4]),c=k[k.length-1];
+    const serie=n=>{let e=cl[0];return cl.map(v=>e=v*2/(n+1)+e*(1-2/(n+1)));},a=serie(12),b=serie(26),mac=a.map((v,i)=>v-b[i]);let s=mac[0];mac.forEach(v=>s=v*.2+s*.8);
+    const u=cl.slice(-15).map((v,i,z)=>i?v-z[i-1]:0),up=u.filter(x=>x>0).reduce((x,y)=>x+y,0),dn=-u.filter(x=>x<0).reduce((x,y)=>x+y,0),rsi=100*up/(up+dn||1),last=k.slice(-10),vt=last.reduce((x,y)=>x+y[5],0)||1,delta=(2*last.reduce((x,y)=>x+y[9],0)-vt)/vt,prev=k.slice(-21,-1);
+    const sc_=Math.sign(serie(7)[cl.length-1]-serie(25)[cl.length-1])+Math.sign(mac[mac.length-1]-s)+(rsi>55?1:rsi<45?-1:0)+(delta>.05?1:delta<-.05?-1:0)+(c[4]>Math.max(...prev.map(x=>x[2]))?1:c[4]<Math.min(...prev.map(x=>x[3]))?-1:0);
+    const atr=k.slice(-14).reduce((x,y)=>x+y[2]-y[3],0)/14;return {tf,v:sc_>=2?1:sc_<=-2?-1:0,atr:atr/c[4]*100};}catch{return {tf,v:null};}}));
+  if(sym!==getActiveSym())return;
+  const sum=votos.reduce((a,x)=>a+(x.v||0),0),vend=x=>x.reduce((a,y)=>a+ +y[1],0),des=dp?(vend(dp.bids)-vend(dp.asks))/(vend(dp.bids)+vend(dp.asks))*100:null;
+  ctx.innerHTML=`<b>${sym.replace('USDT','')} · Consenso: ${votos.some(x=>x.v==null)?'INCOMPLETO':sum>=3?'ALCISTA':sum<=-3?'BAJISTA':'NEUTRAL'}</b><br>${votos.map(x=>`${x.tf} ${x.v>0?'↑':x.v<0?'↓':x.v===0?'–':'?'}${x.atr?` (ATR ${x.atr.toFixed(2)}%)`:''}`).join(' · ')}<br>Funding ${fu?(fu.lastFundingRate*100).toFixed(4)+'%':'sin dato'} · OI ${oi?Math.round(oi.openInterest).toLocaleString():'sin dato'}<br>Libro ${des==null?'sin dato':(des>0?'+':'')+des.toFixed(0)+'% compra'} · Fear&Greed ${fg?.data?.[0]?.value??'sin dato'}<br>${Date.now()<pausaBTC?'<b style="color:#fca5a5">PAUSA por volatilidad de BTC</b>':''}`;
+}finally{ctxBusy=false;}}
+every('ctx',tickCtx,15000);pintarPos();
 
 const savedUser=localStorage.getItem(SESSION_KEY);
 if(savedUser){try{const u=JSON.parse(savedUser);if(u&&u.email)setTimeout(()=>openApp(u),0);}catch{localStorage.removeItem(SESSION_KEY);}}
