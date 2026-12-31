@@ -2762,31 +2762,155 @@ function drawGhost(x,X,v,cw,Y,color,label){
 }
 </script>
 <script type="module">
-const firebaseConfig={apiKey:"PEGA_AQUI",authDomain:"PEGA_AQUI",projectId:"PEGA_AQUI",appId:"PEGA_AQUI"};
-if(firebaseConfig.apiKey!=="PEGA_AQUI"){
- const V='https://www.gstatic.com/firebasejs/10.12.2/';
- const [{initializeApp},A,F]=await Promise.all(['firebase-app.js','firebase-auth.js','firebase-firestore.js'].map(f=>import(V+f)));
- const app=initializeApp(firebaseConfig),auth=A.getAuth(app),db=F.initializeFirestore(app,{localCache:F.persistentLocalCache()});
- const ver=document.createElement('div');ver.className='verdict-box';ver.style.cssText='margin:0 0 8px;font-size:11px;user-select:all';ver.textContent='Firebase: conectando…';reg.after(ver);
- let iniciado=false;
- A.onAuthStateChanged(auth,u=>{
-  if(!u||iniciado)return;iniciado=true;
-  const ref=(c,id)=>F.doc(db,'users',u.uid,c,String(id)),visto={},info={};
-  const pinta=()=>ver.textContent=`UID: ${u.uid} · ${Object.entries(info).map(([k,v])=>k+': '+v).join(' · ')}`;pinta();
-  const limpia=p=>{const {mae,mfe,visto:_v,alerta,alertaTf,ign,hit,...r}=p;return r;};
-  const enviados=new Set(store('tlg_fs_sent',[]));
-  const subir=()=>pos.forEach(p=>{
-   if(!p.cerrada){const j=JSON.stringify(limpia(p));if(visto[p.id]!==j){visto[p.id]=j;F.setDoc(ref('positions_active',p.id),JSON.parse(j)).catch(e=>{delete visto[p.id];info.error=e.code;pinta();});}}
-   else if(!enviados.has(p.id)){enviados.add(p.id);
-    const b=F.writeBatch(db);b.set(ref('trades_history',p.id),JSON.parse(JSON.stringify({...p,slippage:p.feed?p.entrada-p.feed:null})));b.delete(ref('positions_active',p.id));
-    b.commit().then(()=>put('tlg_fs_sent',[...enviados].slice(-500))).catch(e=>{enviados.delete(p.id);info.error=e.code;pinta();});}
+/* ===== FIREBASE / FIRESTORE: lectura en vivo, sincronización y estadísticas ===== */
+/**
+ * @typedef {{apiKey:string,authDomain:string,projectId:string,appId:string}} FirebaseConfig
+ * Rellena estos campos aquí, o pégalos dentro de la app en "Más datos > Conectar Firebase".
+ * @type {FirebaseConfig}
+ */
+const firebaseConfig={apiKey:"AIzaSyBFsdey4Eeckw1u__bLOqEF2YidUy0ljFQ",authDomain:"scannerricardo-76af6.firebaseapp.com",projectId:"scannerricardo-76af6",storageBucket:"scannerricardo-76af6.firebasestorage.app",messagingSenderId:"1050300497694",appId:"1:1050300497694:web:4430b9b3800bafecdf130f"};
+const CAMPOS=['apiKey','authDomain','projectId','appId'];
+const cfg={...firebaseConfig,...store('tlg_fb_cfg',{})};
+const poner=(t,c)=>{cloud.textContent=t;cloud.style.color=c||'';};
+
+/* Formulario de conexión */
+const form=document.createElement('details');form.innerHTML='<summary>Conectar Firebase</summary><textarea id="fbCfg" rows="5" style="width:100%" placeholder="Pega aquí el bloque firebaseConfig de tu proyecto"></textarea><button type="button" id="fbSave">Guardar y conectar</button>';
+mas.appendChild(form);
+form.querySelector('#fbSave').onclick=()=>{
+  const t=form.querySelector('#fbCfg').value,nuevo={};
+  CAMPOS.forEach(k=>{const m=t.match(new RegExp(k+'["\']?\\s*:\\s*["\']([^"\']+)["\']'));if(m)nuevo[k]=m[1];});
+  if(CAMPOS.some(k=>!nuevo[k]))return toast('Faltan datos: '+CAMPOS.filter(k=>!nuevo[k]).join(', '));
+  put('tlg_fb_cfg',nuevo);location.reload();
+};
+
+/* ===== Modelo estadístico explicable ===== */
+const DUR={'5m':3e5,'15m':9e5,'1h':36e5,'1d':864e5};
+const pct=(a,q)=>{const s=[...a].sort((x,y)=>x-y);return s.length?s[Math.min(s.length-1,Math.floor(q*s.length))]:0;};
+const color=k=>k.c>=k.o?1:-1;
+const estado=k=>`${k.ema7>k.ema25?1:-1}|${color(k)}|${k.rsi>60?'alto':k.rsi<40?'bajo':'medio'}`;
+/* Frecuencia condicional: qué color siguió a velas en el mismo estado. Los aciertos se miden
+   solo con datos anteriores a cada vela (sin mirar el futuro). */
+function modeloBase(velas){
+  const tabla={};let n=0,ok=0;
+  for(let i=0;i<velas.length-1;i++){
+    const s=estado(velas[i]),r=tabla[s]||(tabla[s]={n:0,up:0}),real=color(velas[i+1]);
+    if(r.n>=10&&r.up/r.n!==.5){n++;if((r.up/r.n>.5?1:-1)===real)ok++;}
+    r.n++;if(real>0)r.up++;
+  }
+  const s=velas.length?estado(velas.at(-1)):'',r=tabla[s]||{n:0,up:0};
+  return {probSube:(r.up+1)/(r.n+2),muestras:r.n,pruebas:n,aciertos:ok};
+}
+/* Punto de extensión: para usar un endpoint propio, define window.TLG_SCORER = async (velas) => ({probSube,muestras,pruebas,aciertos}) */
+const puntuar=async v=>{if(window.TLG_SCORER){try{return await window.TLG_SCORER(v);}catch{}}return modeloBase(v);};
+function racha(l){if(!l.length)return {n:0,v:null};const v=l.at(-1);let n=0;for(let i=l.length-1;i>=0&&l[i]===v;i--)n++;return {n,v};}
+const tasa=(g,t)=>t?`${Math.round(g/t*100)}% (${g} de ${t})`:'sin datos';
+
+const panel=document.createElement('details');panel.className='verdict-box';panel.open=true;panel.style.cssText='margin:8px 0;font-size:12px;line-height:1.6';
+panel.innerHTML='<summary>Estadísticas con historial real</summary><div id="stFs">Sin datos todavía.</div>';mas.before(panel);
+const datos={},operaciones=[];let fuente='';
+
+async function pintar(){
+  const sym=getActiveSym(),tf=activeTf(),key=sym+'_'+tf,out=panel.querySelector('#stFs'),titulo=`${sym.replace('USDT','')} ${tf}`;
+  const velas=(datos[key]||[]).filter(k=>k.t+(DUR[tf]||0)<=Date.now());
+  let html;
+  if(velas.length<30){
+    const guardado=store('tlg_st_'+key,null);
+    out.innerHTML=guardado?guardado+'<div class="muted">Copia guardada: sin datos en vivo ahora.</div>':`${titulo}: sin suficientes velas del bot (${velas.length}/30).`;
+    return;
+  }
+  const m=await puntuar(velas);if(key!==getActiveSym()+'_'+activeTf())return;
+  const u=velas.slice(-100),mov=u.map(k=>Math.abs(k.c-k.o)/k.o*100),rango=u.map(k=>(k.h-k.l)/k.o*100),ult=velas.at(-1),rv=racha(velas.map(color));
+  const sig=signalHistory.filter(h=>h.sym===sym&&h.iv===tf&&(h.status==='win'||h.status==='lose')).sort((a,b)=>a.t-b.t).map(h=>h.status);
+  const ops=operaciones.filter(o=>o.sym===sym).sort((a,b)=>a.cerrada-b.cerrada).map(o=>o.pnl>0?'win':'lose');
+  const rs=l=>{const r=racha(l);return r.n?`${r.n} ${r.v==='win'?'acierto(s)':'fallo(s)'}`:'-';};
+  const banda=ult.c*pct(mov,.8)/100,dec=ult.c>100?2:4;
+  html=`<b>${titulo}</b> · ${velas.length} velas del bot, última ${new Date(ult.t).toLocaleString()}<br>
+  Modelo estadístico: ${m.muestras>=20?`tras este estado subió ${Math.round(m.probSube*100)}% (${m.muestras} casos)`:`muestra insuficiente (${m.muestras} casos)`}<br>
+  Acierto del modelo en el pasado: ${tasa(m.aciertos,m.pruebas)}<br>
+  Racha de velas: ${rv.n} ${rv.v>0?'verde(s)':'roja(s)'}<br>
+  Movimiento medio: ${(mov.reduce((a,b)=>a+b,0)/mov.length).toFixed(3)}% · rango típico ${pct(rango,.5).toFixed(3)}%, amplio ${pct(rango,.8).toFixed(3)}%<br>
+  Rango orientativo de la siguiente (80% de los cuerpos pasados): ${(ult.c-banda).toFixed(dec)} a ${(ult.c+banda).toFixed(dec)}<br>
+  Señales de este teléfono ${tf}: ${tasa(sig.filter(x=>x==='win').length,sig.length)} · racha ${rs(sig)}<br>
+  Tus operaciones en ${sym.replace('USDT','')} (todas las temporalidades): ${tasa(ops.filter(x=>x==='win').length,ops.length)} · racha ${rs(ops)}<br>
+  <span class="muted">${fuente} Frecuencias pasadas, no garantía. Cerca de 50% significa sin ventaja.</span>`;
+  out.innerHTML=html;put('tlg_st_'+key,html);
+}
+setInterval(()=>{if(currentUser)pintar();},3000);
+
+/* ===== Conexión ===== */
+if(CAMPOS.some(k=>!cfg[k])){poner('⚪ Bot nube: sin configurar (Más datos > Conectar Firebase)');}
+else conectar();
+
+async function conectar(){
+  poner('🟡 Bot nube: conectando…','#fcd34d');
+  let initializeApp,A,F;
+  try{
+    const V='https://www.gstatic.com/firebasejs/10.12.2/';
+    [{initializeApp},A,F]=await Promise.all(['firebase-app.js','firebase-auth.js','firebase-firestore.js'].map(f=>import(V+f)));
+  }catch{poner('🔴 Bot nube: sin red','#fca5a5');window.addEventListener('online',()=>location.reload(),{once:true});return;}
+  let db,auth;
+  try{const app=initializeApp(cfg);auth=A.getAuth(app);db=F.initializeFirestore(app,{localCache:F.persistentLocalCache()});}
+  catch(e){return poner('🔴 Bot nube: error de configuración','#fca5a5');}
+
+  let iniciado=false,latido=0,deCache=true,fallo='',respondio=false;
+  const estadoNube=()=>{
+    if(fallo)return poner('🔴 Bot nube: error ('+fallo+')','#fca5a5');
+    if(!navigator.onLine||(respondio&&deCache))return poner('🟠 Bot nube: sin red, copia guardada','#fdba74');
+    if(!respondio)return poner('🟡 Bot nube: conectando…','#fcd34d');
+    if(!latido)return poner('🟡 Bot nube: conectado, sin datos del bot','#fcd34d');
+    const min=Math.round((Date.now()-latido)/60000);
+    if(min<=11)poner(`🟢 Bot nube conectado (hace ${min} min)`,'#86efac');else poner(`🔴 Bot nube sin señal (${min} min)`,'#fca5a5');
+  };
+  setInterval(estadoNube,5000);
+  const error=e=>{fallo=e.code||e.message;estadoNube();};
+
+  A.onAuthStateChanged(auth,u=>{
+    if(!u||iniciado)return;iniciado=true;
+    F.onSnapshot(F.doc(db,'worker_state','heartbeat'),{includeMetadataChanges:true},d=>{respondio=true;deCache=d.metadata.fromCache;latido=d.data()?.at||0;estadoNube();},error);
+
+    const consenso=document.createElement('div');consenso.className='muted';panel.appendChild(consenso);const c={};
+    ['ETHUSDT','BTCUSDT'].forEach(s=>F.onSnapshot(F.doc(db,'market_consensus',s),d=>{const x=d.data();if(x){c[s.slice(0,3)]=x.consenso;consenso.textContent='Consenso del bot: '+Object.entries(c).map(([k,v])=>k+' '+v).join(' · ');}},error));
+
+    /* Trade Logger del bot: precisión real */
+    const tl=document.createElement('div');tl.style.marginTop='6px';panel.appendChild(tl);
+    F.onSnapshot(F.query(F.collection(db,'trades'),F.orderBy('openedAt','desc'),F.limit(200)),q=>{
+      const l=q.docs.map(d=>d.data());
+      const fila=(n,x)=>{const w=x.filter(t=>t.estado==='win').length,p=x.filter(t=>t.estado==='loss').length,to=x.filter(t=>t.estado==='timeout').length,c=x.filter(t=>t.estado!=='open');
+        return `${n}: ${w+p?Math.round(w/(w+p)*100)+'%':'--'} (${w}G ${p}P ${to} por tiempo) · PnL medio ${c.length?(c.reduce((a,t)=>a+t.pnlPct,0)/c.length).toFixed(3)+'%':'--'} · abiertas ${x.length-c.length}`;};
+      const claves=[...new Set(l.map(t=>t.par+' '+t.tf))].sort();
+      tl.innerHTML='<b>Señales del bot (últimas 200)</b><br>'+(l.length?[fila('Global',l),...claves.map(k=>fila(k.replace('USDT',''),l.filter(t=>t.par+' '+t.tf===k)))].join('<br>'):'Aún no hay señales.');
+    },error);
+
+    /* Velas guardadas por el bot: solo el par y temporalidad que estás viendo (ahorra lecturas) */
+    const escuchando=new Set();
+    setInterval(()=>{
+      if(!currentUser)return;
+      const sym=getActiveSym(),tf=activeTf(),key=sym+'_'+tf;
+      if(!DUR[tf]||!['BTCUSDT','ETHUSDT'].includes(sym)||escuchando.has(key))return;
+      escuchando.add(key);
+      const q=F.query(F.collection(db,'market_candles'),F.orderBy(F.documentId()),F.startAt(`${key}_${Date.now()-200*DUR[tf]}`),F.endAt(key+'_\uf8ff'));
+      F.onSnapshot(q,s=>{datos[key]=s.docs.map(d=>d.data()).sort((a,b)=>a.t-b.t);fuente=s.metadata.fromCache?'Datos en caché.':'Datos en vivo de Firestore.';pintar();},e=>{escuchando.delete(key);error(e);});
+    },1500);
+
+    /* Operaciones: lectura y sincronización */
+    const ref=(col,id)=>F.doc(db,'users',u.uid,col,String(id)),visto={},enviados=new Set(store('tlg_fs_sent',[]));
+    const limpia=p=>{const {mae,mfe,visto:_v,alerta,alertaTf,ign,hit,...r}=p;return JSON.parse(JSON.stringify(r));};
+    F.onSnapshot(F.query(F.collection(db,'users',u.uid,'trades_history'),F.orderBy('cerrada','desc'),F.limit(100)),s=>{operaciones.length=0;s.forEach(d=>operaciones.push(d.data()));pintar();},error);
+    const subir=()=>pos.forEach(p=>{
+      if(!p.cerrada){const j=JSON.stringify(limpia(p));if(visto[p.id]!==j){visto[p.id]=j;F.setDoc(ref('positions_active',p.id),JSON.parse(j)).catch(e=>{delete visto[p.id];error(e);});}}
+      else if(!enviados.has(p.id)){
+        enviados.add(p.id);const b=F.writeBatch(db);
+        b.set(ref('trades_history',p.id),JSON.parse(JSON.stringify({...p,slippage:p.feed?p.entrada-p.feed:null})));b.delete(ref('positions_active',p.id));
+        b.commit().then(()=>put('tlg_fs_sent',[...enviados].slice(-500))).catch(e=>{enviados.delete(p.id);error(e);});
+      }
+    });
+    let sincronizando=false;
+    F.onSnapshot(F.collection(db,'users',u.uid,'positions_active'),s=>{
+      s.docChanges().forEach(ch=>{const r=ch.doc.data();if(ch.type==='added'&&!pos.some(p=>p.id===r.id)){const p={mae:0,mfe:0,ign:{},visto:{},alerta:'',...r};pos.push(p);visto[p.id]=JSON.stringify(limpia(p));savePos();pintarPos();}});
+      if(!sincronizando){sincronizando=true;subir();setInterval(subir,5000);}
+    },error);
   });
-  F.onSnapshot(F.collection(db,'users',u.uid,'positions_active'),s=>{s.docChanges().forEach(c=>{const r=c.doc.data();if(c.type==='added'&&!pos.some(p=>p.id===r.id)){const p={mae:0,mfe:0,ign:{},visto:{},alerta:'',...r};pos.push(p);visto[p.id]=JSON.stringify(limpia(p));savePos();pintarPos();}});subir();setInterval(subir,5000);},e=>{info.error=e.code;pinta();});
-  let latido=0;const nube=()=>{const m=latido?Math.round((Date.now()-latido)/60000):null;cloud.textContent=m===null?'⚪ Bot nube: esperando':m<=11?`🟢 Bot nube activo (hace ${m} min)`:`🔴 Bot nube sin señal (${m} min)`;};
-  F.onSnapshot(F.doc(db,'worker_state','heartbeat'),d=>{latido=d.data()?.at||0;nube();},e=>cloud.textContent='🔴 Bot nube: '+e.code);setInterval(nube,30000);
-  ['ETHUSDT','BTCUSDT'].forEach(s=>F.onSnapshot(F.doc(db,'market_consensus',s),d=>{const x=d.data();if(x){info[s.slice(0,3)]=x.consenso+(x.killSwitch?' (kill-switch)':'');pinta();}}));
- });
- A.signInAnonymously(auth).catch(e=>ver.textContent='Firebase: '+e.code);
+  A.signInAnonymously(auth).catch(error);
 }
 </script>
 </body>
