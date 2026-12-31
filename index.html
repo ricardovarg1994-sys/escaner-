@@ -2372,7 +2372,7 @@ function pintar(cv,k,a,b,o={}){
   if(o.pred){drawGhost(x,X(n+.4),o.pred.now,cw,Y,'#f59e0b','YA');drawGhost(x,X(n+2.6),o.pred.next,cw,Y,'#22d3ee','SIG.');}
   x.setTransform(1,0,0,1,0,0);
 }
-const marcas=(sym,iv)=>signalHistory.filter(e=>e.sym===sym&&e.iv===iv&&new Date(e.t).toDateString()===new Date().toDateString());
+let marcas=(sym,iv)=>signalHistory.filter(e=>e.sym===sym&&e.iv===iv&&new Date(e.t).toDateString()===new Date().toDateString());
 function dibujarVelas(){pintar(document.getElementById('pc'),pk,viewStart,viewEnd,{iv:ivString(),marks:marcas(psym,ivString()),pred:viewEnd>=pk.length?predictCandles(pk,winSec()):null});drawMicroOnCanvas(document.getElementById('pc'),pk,psym,winSec(),viewStart,viewEnd);}
 
 /* ===== ESTRUCTURAS Y SESGO (no cambia la estrategia) ===== */
@@ -2849,27 +2849,83 @@ let avisos=store('tlg_avisos',[]);
 const centro=document.createElement('div');centro.className='glass';document.getElementById('view-alerts').prepend(centro);
 function pintarAvisos(){
   centro.innerHTML=`<div style="display:flex;justify-content:space-between"><strong>Avisos (${avisos.length})</strong><button type="button" data-borrar="todo">Limpiar todo</button></div>`;
-  avisos.forEach(a=>{const f=document.createElement('div');f.style.cssText='display:flex;gap:8px;align-items:center;margin-top:8px;font-size:12px';const t=document.createElement('span');t.style.flex='1';t.textContent=new Date(a.id).toLocaleTimeString().slice(0,5)+' · '+a.txt;const x=document.createElement('button');x.textContent='✕';x.dataset.borrar=a.id;f.append(t,x);centro.appendChild(f);});
+  avisos.forEach(a=>{const f=document.createElement('div');f.style.cssText='display:flex;gap:8px;align-items:center;margin-top:8px;font-size:12px';const t=document.createElement('span');t.style.flex='1';t.style.cursor='pointer';t.dataset.aviso=a.id;t.textContent=new Date(a.id).toLocaleTimeString().slice(0,5)+' · '+a.txt;const x=document.createElement('button');x.textContent='✕';x.dataset.borrar=a.id;f.append(t,x);centro.appendChild(f);});
 }
 centro.onclick=e=>{const b=e.target.dataset.borrar;if(!b)return;avisos=b==='todo'?[]:avisos.filter(a=>String(a.id)!==b);put('tlg_avisos',avisos);pintarAvisos();};
 const speak0=speak;
-speak=function(t){if(!/prueba/i.test(t)&&!avisos.some(a=>a.txt===t&&Date.now()-a.id<60000)){avisos=[{id:Date.now(),txt:String(t)},...avisos].slice(0,40);put('tlg_avisos',avisos);pintarAvisos();}return speak0.apply(this,arguments);};
+speak=function(t){if(!/prueba/i.test(t)&&!avisos.some(a=>a.txt===t&&Date.now()-a.id<60000)){avisos=[{id:Date.now(),txt:String(t),sym:getActiveSym(),tf:activeTf()},...avisos].slice(0,40);put('tlg_avisos',avisos);pintarAvisos();}return speak0.apply(this,arguments);};
 pintarAvisos();
 
 /* ===== BANDIDO: un botón, análisis completo ===== */
 const est=document.createElement('style');est.textContent=`#aiFab{width:46px!important;height:46px!important;font-size:0!important;background:#0b1220!important;border:1px solid #38bdf8!important;box-shadow:none!important;animation:none!important;position:fixed!important;right:10px!important;bottom:84px!important}#aiFab::after{content:'B';font:900 18px system-ui;color:#38bdf8}#iaFab{display:none}
 #liveBar span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;min-height:2.7em}#liveBar{contain:layout}#iaDecisionBox{min-height:104px}body{overflow-anchor:auto}`;document.head.appendChild(est);
 function bandido(){
+  const abierto=document.getElementById('bpop');if(abierto)return abierto.remove();
   const k=kAct(),sym=getActiveSym(),tf=activeTf();
   if(!k||k.length<31)return toast('Bandido: aún sin datos suficientes');
   const i=calcIndicators(k,activeWinSec()),p=patrones(k.slice(0,-1))[0],w=vwapSerie(k,tf).at(-1),c=k.at(-1),d=divergencias(k.slice(0,-1))[0],nv=niveles(k);
   let pts=(i.e7>i.e25?1:-1)+(c[2]>w?1:-1)+(p?p.dir:0)+(d?d.dir:0);const flojo=i.adx<18||i.volRel<.5;
   const v=!flojo&&pts>=2?['↑ ALCISTA','#22c55e']:!flojo&&pts<=-2?['↓ BAJISTA','#ef4444']:['— NEUTRAL / SIN VENTAJA','#fcd34d'];
-  modal(`<strong>Bandido · ${sym.replace('USDT','')} ${tf}</strong><div style="font-size:22px;font-weight:900;color:${v[1]}">${v[0]}</div>
-  <div style="font-size:13px;line-height:1.7">Tendencia EMA: ${i.e7>i.e25?'al alza':'a la baja'}<br>Precio ${c[2]>w?'sobre':'bajo'} VWAP ($${w.toFixed(2)})<br>RSI ${i.rsi.toFixed(0)} · ADX ${i.adx.toFixed(0)} · Volumen ${i.volRel.toFixed(2)}x<br>Divergencia: ${d?(d.dir>0?'alcista':'bajista'):'ninguna'}<br>Soporte ${nv.sup??'--'} · Resistencia ${nv.res??'--'}<br>Patrón: ${p?chipPat(p.n):'ninguno'}${flojo?'<br>Mercado con poca fuerza o volumen.':''}</div>
-  <button type="button" onclick="cerrarModal();document.getElementById('iaFab')?.click()">Ver IA del servidor</button><span class="muted">Lectura técnica de ahora; no garantiza el resultado.</span>`);
+  const pop=document.createElement('div');pop.id='bpop';pop.style.cssText='position:fixed;right:10px;bottom:138px;width:218px;max-height:46vh;overflow:auto;z-index:60;background:#0b1220f5;border:1px solid #38bdf8;border-radius:14px;padding:10px;font-size:11.5px';
+  pop.innerHTML=`<strong>Bandido · ${sym.replace('USDT','')} ${tf}</strong><div style="font-size:15px;font-weight:900;color:${v[1]}">${v[0]}</div>
+  <div style="line-height:1.5">Tendencia EMA: ${i.e7>i.e25?'al alza':'a la baja'}<br>Precio ${c[2]>w?'sobre':'bajo'} VWAP ($${w.toFixed(2)})<br>RSI ${i.rsi.toFixed(0)} · ADX ${i.adx.toFixed(0)} · Volumen ${i.volRel.toFixed(2)}x<br>Divergencia: ${d?(d.dir>0?'alcista':'bajista'):'ninguna'}<br>Soporte ${nv.sup??'--'} · Resistencia ${nv.res??'--'}<br>Patrón: ${p?chipPat(p.n):'ninguno'}${flojo?'<br>Mercado con poca fuerza o volumen.':''}</div>
+  <div style="display:flex;gap:4px;margin-top:6px"><button type="button" style="flex:1;padding:4px" onclick="document.getElementById('bpop').remove();document.getElementById('iaFab')?.click()">IA servidor</button><button type="button" style="padding:4px 8px" onclick="document.getElementById('bpop').remove()">✕</button></div><div class="muted">No garantiza el resultado.</div>`;document.body.appendChild(pop);
 }
 const fabB=document.getElementById('aiFab');if(fabB){fabB.removeAttribute('onclick');fabB.onclick=bandido;fabB.title='Bandido: analizar';}
+
+/* ===== HISTORIAL ÚNICO POR MONEDA ===== */
+window.predsNube=[];
+const DURH={'5m':3e5,'15m':9e5,'1h':36e5,'1d':864e5};
+function entradasDe(sym){
+  const desde=Date.now()-864e5,srv=window.predsNube.filter(p=>p.par===sym&&p.nivel!=='NO ENTRAR'&&p.t>=desde).map(p=>({sym,iv:p.timeframe,t:p.t,candleStart:p.t,dir:p.direccion,conf:p.confianza_pct,open:p.precio_entrada,status:p.resultado==='EXITO'?'win':p.resultado==='FALLO'?'lose':'pending',origen:'Servidor',nota:p.nivel+' · '+p.patron_vela_detectado}));
+  const tel=signalHistory.filter(h=>h.sym===sym&&h.t>=desde&&!srv.some(s=>s.iv===h.iv&&s.t===h.candleStart)).map(h=>({sym,iv:h.iv,t:h.t,candleStart:h.candleStart,dir:h.dir,conf:h.conf,open:h.open,status:h.status,origen:'Teléfono',nota:h.why||''}));
+  return [...srv,...tel].sort((a,b)=>b.candleStart-a.candleStart);
+}
+marcas=(sym,iv)=>entradasDe(sym).filter(e=>e.iv===iv);
+let filtro='todas',unica=null;
+function irA(sym,tf,t){
+  window.vela=null;document.getElementById('bpop')?.remove();
+  if(t)return openEntryChart(sym,tf,t);
+  window.selEntry=null;
+  if(['15m','1h','1d'].includes(tf)){const e=document.getElementById({'15m':'s15Sym','1h':'s1hSym','1d':'s1dSym'}[tf]);if(![...e.options].some(o=>o.value===sym))e.add(new Option(sym,sym));e.value=sym;showView('view-'+tf);reloadTfView(tf);}
+  else{document.getElementById('ivs').value=tf;document.getElementById('ps').value=sym;showView('view-signals');cambiarPred();}
+  window.scrollTo(0,0);
+}
+const hp=document.createElement('div');hp.className='glass';hp.style.margin='8px 0';
+function pintarHistorial(){
+  const sym=getActiveSym(),todas=entradasDe(sym);
+  if(unica&&unica.sym!==sym)unica=null;
+  const lista=unica?todas.filter(e=>e.iv===unica.iv&&e.candleStart===unica.t):todas.filter(e=>filtro==='todas'||e.status===filtro||e.iv===filtro);
+  const g=todas.filter(e=>e.status==='win').length,p=todas.filter(e=>e.status==='lose').length;
+  const chip=(v,n)=>`<button type="button" data-f="${v}" class="${filtro===v&&!unica?'active':''}" style="padding:3px 8px">${n}</button>`;
+  const html=`<strong>Entradas del Bot · ${sym.replace('USDT','')} (24 h)</strong><div class="muted">${g} ganadas · ${p} falladas${g+p?' · '+Math.round(g/(g+p)*100)+'%':''}</div>
+  <div style="display:flex;gap:4px;flex-wrap:wrap;margin:6px 0">${chip('todas','Todas')}${chip('win','Ganadas')}${chip('lose','Falladas')}${['5m','15m','1h','1d'].map(t=>chip(t,t)).join('')}</div>`
+  +(unica?'<button type="button" data-f="ver">← Ver todas</button>':'')
+  +(lista.slice(0,40).map(e=>`<div data-e="${e.iv}|${e.candleStart}" style="padding:8px 0;border-top:1px solid #ffffff1a;font-size:12px;cursor:pointer"><b style="color:${e.dir==='SUBIR'?'#22c55e':'#ef4444'}">${e.dir==='SUBIR'?'↑':'↓'} ${e.iv} ${e.dir}</b> ${new Date(e.candleStart).toLocaleTimeString().slice(0,5)} · $${e.open} · ${Math.round(e.conf||0)}%<span style="float:right;font-weight:800;color:${e.status==='win'?'#22c55e':e.status==='lose'?'#ef4444':'#fcd34d'}">${e.status==='win'?'GANADA':e.status==='lose'?'FALLADA':Date.now()<e.candleStart+(DURH[e.iv]||0)?'EN CURSO':'PENDIENTE'}</span><div class="muted">${e.origen}${e.nota?' · '+String(e.nota).replace(/</g,'&lt;').slice(0,90):''}</div></div>`).join('')||'<div class="muted">Sin entradas con este filtro.</div>');
+  if(hp._h!==html){hp._h=html;hp.innerHTML=html;}
+}
+hp.onclick=ev=>{
+  const f=ev.target.closest('[data-f]')?.dataset.f;if(f){unica=null;if(f!=='ver')filtro=f;return pintarHistorial();}
+  const d=ev.target.closest('[data-e]')?.dataset.e;if(!d)return;const [iv,t]=d.split('|');
+  unica={sym:getActiveSym(),iv,t:+t};pintarHistorial();irA(unica.sym,iv,+t);
+};
+renderTodayEntries=pintarHistorial;
+hist.style.display='none';
+setInterval(()=>{if(!currentUser)return;const s=document.getElementById(currentView);if(!s||!['view-signals','view-15m','view-1h','view-1d'].includes(currentView))return;if(hp.parentElement!==s)s.appendChild(hp);pintarHistorial();},1000);
+
+/* Avisos: tocar uno abre su gráfica */
+centro.addEventListener('click',ev=>{
+  if(ev.target.dataset.borrar)return;const f=ev.target.closest('[data-aviso]');if(!f)return;
+  const a=avisos.find(x=>String(x.id)===f.dataset.aviso);if(!a)return;const t=a.txt.toLowerCase();
+  const sym=/bnb/.test(t)?'BNBUSDT':/ethereum|\beth\b/.test(t)?'ETHUSDT':/bitcoin|\bbtc\b/.test(t)?'BTCUSDT':a.sym;
+  const tf=/15 ?m|quince/.test(t)?'15m':/\b1 ?h\b|hora/.test(t)?'1h':/\b1 ?d\b|diari|un día/.test(t)?'1d':/\b5 ?m|cinco/.test(t)?'5m':a.tf;
+  irA(sym||'BTCUSDT',tf||'5m');
+});
+
+/* Cabecera compacta */
+const cm=document.createElement('style');cm.textContent=`#liveBar{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 32px!important;gap:0 6px!important;padding:4px 8px!important;font-size:10.5px!important;margin-bottom:6px!important}
+#liveBar span{display:block!important;min-height:0!important;height:16px;line-height:16px!important;white-space:nowrap!important;overflow:hidden;text-overflow:ellipsis;grid-column:auto!important;font-size:10.5px!important}#livePnl{display:none!important}
+#fabTrade{grid-column:3!important;grid-row:1/3!important;width:32px!important;height:32px!important;font-size:14px!important}#quick{grid-column:1/4!important}`;document.head.appendChild(cm);
 
 const savedUser=localStorage.getItem(SESSION_KEY);
 if(savedUser){try{const u=JSON.parse(savedUser);if(u&&u.email)setTimeout(()=>openApp(u),0);}catch{localStorage.removeItem(SESSION_KEY);}}
@@ -3134,6 +3190,9 @@ async function conectar(){
       preds=q.docs.map(d=>d.data());
       if(!primera&&!q.metadata.fromCache)q.docChanges().forEach(c=>{const p=c.doc.data();if(c.type==='added'&&av[p.timeframe]&&av[p.nivel]&&Date.now()-p.timestamp<60000)avisar(`${p.nivel} en ${p.par.replace('USDT','')} ${p.timeframe}, ${p.direccion}, confianza ${p.confianza_pct} por ciento`);});
       if(!q.metadata.fromCache)primera=false;dibujar();},errorEn('predictions_log'));
+    const porClave={},oidas=new Set();
+    setInterval(()=>{if(!currentUser)return;const sym=getActiveSym();['5m','15m','1h','1d'].forEach(tf=>{const k=sym+'_'+tf;if(oidas.has(k))return;oidas.add(k);
+      F.onSnapshot(F.query(F.collection(db,'predictions_log'),F.orderBy(F.documentId()),F.startAt(k+'_'+(Date.now()-864e5)),F.endAt(k+'_\uf8ff')),q=>{porClave[k]=q.docs.map(d=>d.data());window.predsNube=Object.values(porClave).flat();renderTodayEntries();},e=>{oidas.delete(k);errorEn('predictions_log')(e);});});},1500);
     F.onSnapshot(F.collection(db,'bot_calibration'),q=>{calib=q.docs.map(d=>d.data());dibujar();},errorEn('bot_calibration'));
     F.onSnapshot(F.doc(db,'bot_status','current'),d=>{iaTexto=d.data()?.ia||'';iaHora=d.data()?.at||0;dibujar();},errorEn('bot_status'));
     ['BTCUSDT','ETHUSDT','BNBUSDT'].forEach(sm=>F.onSnapshot(F.doc(db,'market_consensus',sm),d=>{consensos[sm]=d.data();dibujar();},errorEn('market_consensus')));
