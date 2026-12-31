@@ -2251,7 +2251,7 @@ async function resync(ws){
 window.addEventListener('offline',()=>{if(Hub.ws)Hub.retry();});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Hub.ws&&Date.now()-Hub.last>STALE_MS)Hub.retry();});
 function estadoRed(sym){return !navigator.onLine||!Hub.ready||Hub.ws?.readyState!==1?'RECONNECTING':(Hub.fresh(sym)?'LIVE':'STALE');}
-function puedeSenal(sym){if(sym!=='BTCUSDT'&&Date.now()<pausaBTC)return false;return estadoRed(sym)==='LIVE'&&!(window.priceState?.sym===sym&&window.priceState.state==='SOURCE_MISMATCH');}
+function puedeSenal(sym){if(window.vetoNube?.has(sym+'_'+activeTf()))return false;if(sym!=='BTCUSDT'&&Date.now()<pausaBTC)return false;return estadoRed(sym)==='LIVE'&&!(window.priceState?.sym===sym&&window.priceState.state==='SOURCE_MISMATCH');}
 const timers={};
 function every(n,fn,ms){clearInterval(timers[n]);timers[n]=setInterval(fn,ms);}
 /* Gráfica principal */
@@ -2722,6 +2722,20 @@ setInterval(()=>{
   const orig=document.getElementById('indicatorsBox');if(orig)orig.style.display='none';
 },1000);
 
+/* Stop diario opcional y moneda que se conserva entre temporalidades */
+const guard0=evaluateRiskGuard;
+evaluateRiskGuard=function(){const r=guard0();return store('tlg_sl_off',false)?{...r,blocked:false,msg:''}:r;};
+const banner0=updateGuardBanner;
+updateGuardBanner=function(){banner0();const b=document.getElementById('guardBanner');
+  if(!b||!evaluateRiskGuard().blocked||b.querySelector('#desb'))return;
+  const x=document.createElement('button');x.id='desb';x.textContent='Desbloquear / Seguir operando';x.onclick=()=>{put('tlg_sl_off',true);b.style.display='none';b.classList.add('hidden');toast('Stop diario desactivado');};b.appendChild(x);};
+const SELS=['ps','s15Sym','s1hSym','s1dSym'];
+const fijarMoneda=sym=>SELS.forEach(id=>{const e=document.getElementById(id);if(e&&[...e.options].some(o=>o.value===sym))e.value=sym;});
+const show0=showView;
+showView=function(v){const antes=getActiveSym();if(['view-signals','view-15m','view-1h','view-1d'].includes(currentView))put('tlg_coin',antes);fijarMoneda(store('tlg_coin','BTCUSDT'));show0(v);if(v==='view-signals'&&psym!==store('tlg_coin','BTCUSDT'))cambiarPred();};
+document.addEventListener('change',e=>{if(SELS.includes(e.target.id)){put('tlg_coin',e.target.value);fijarMoneda(e.target.value);}},true);
+fijarMoneda(store('tlg_coin','BTCUSDT'));
+
 const savedUser=localStorage.getItem(SESSION_KEY);
 if(savedUser){try{const u=JSON.parse(savedUser);if(u&&u.email)setTimeout(()=>openApp(u),0);}catch{localStorage.removeItem(SESSION_KEY);}}
 </script>
@@ -2852,50 +2866,149 @@ async function conectar(){
   try{const app=initializeApp(cfg);auth=A.getAuth(app);db=F.initializeFirestore(app,{localCache:F.persistentLocalCache()});}
   catch(e){return poner('🔴 Bot nube: error de configuración','#fca5a5');}
 
-  let iniciado=false,latido=0,deCache=true,fallo='',respondio=false;
+  let iniciado=false,latido=0,deCache=true,respondio=false,worker=null,sinPermiso=new Set(),otroError='';
   const estadoNube=()=>{
-    if(fallo)return poner('🔴 Bot nube: error ('+fallo+')','#fca5a5');
-    if(!navigator.onLine||(respondio&&deCache))return poner('🟠 Bot nube: sin red, copia guardada','#fdba74');
-    if(!respondio)return poner('🟡 Bot nube: conectando…','#fcd34d');
-    if(!latido)return poner('🟡 Bot nube: conectado, sin datos del bot','#fcd34d');
-    const min=Math.round((Date.now()-latido)/60000);
-    if(min<=11)poner(`🟢 Bot nube conectado (hace ${min} min)`,'#86efac');else poner(`🔴 Bot nube sin señal (${min} min)`,'#fca5a5');
+    if(sinPermiso.size)return poner('🔴 Permisos de Firestore (permission-denied): '+[...sinPermiso].join(', '),'#fca5a5');
+    if(otroError)return poner('🔴 Error de Firebase: '+otroError,'#fca5a5');
+    if(!navigator.onLine)return poner('🟠 Sin internet: copia guardada','#fdba74');
+    if(worker===false)return poner('🟡 Worker dormido o reconectando…','#fcd34d');
+    if(!respondio||deCache)return poner('🟡 Conectando a Firestore…','#fcd34d');
+    const min=latido?Math.round((Date.now()-latido)/60000):null,n=worker?` · ${worker.marketRecords??0} velas · ${worker.botTrades?.total??0} operaciones`:'';
+    if(worker?.error)return poner('🟠 Worker con error: '+worker.error,'#fdba74');
+    if(min===null||min>11)return poner('🟡 Conectado, sin latido reciente del bot'+n,'#fcd34d');
+    poner(`🟢 Bot nube activo (hace ${min} min)`+n,'#86efac');
   };
-  setInterval(estadoNube,5000);
-  const error=e=>{fallo=e.code||e.message;estadoNube();};
-
+  const consultarWorker=async()=>{try{const r=await fetchT('https://tlg-worker.onrender.com/',20000);worker=await r.json();}catch{worker=false;}estadoNube();};
+  consultarWorker();setInterval(consultarWorker,60000);setInterval(estadoNube,5000);
+  const errorEn=donde=>e=>{if(e.code==='permission-denied')sinPermiso.add(donde);else otroError=e.code||e.message;estadoNube();};
+  const error=errorEn('posiciones');
   A.onAuthStateChanged(auth,u=>{
     if(!u||iniciado)return;iniciado=true;
-    F.onSnapshot(F.doc(db,'worker_state','heartbeat'),{includeMetadataChanges:true},d=>{respondio=true;deCache=d.metadata.fromCache;latido=d.data()?.at||0;estadoNube();},error);
+    F.onSnapshot(F.doc(db,'worker_state','heartbeat'),{includeMetadataChanges:true},d=>{respondio=true;deCache=d.metadata.fromCache;latido=d.data()?.at||0;estadoNube();},errorEn('worker_state'));
 
     const consenso=document.createElement('div');consenso.className='muted';panel.appendChild(consenso);const c={};
-    ['ETHUSDT','BTCUSDT'].forEach(s=>F.onSnapshot(F.doc(db,'market_consensus',s),d=>{const x=d.data();if(x){c[s.slice(0,3)]=x.consenso;consenso.textContent='Consenso del bot: '+Object.entries(c).map(([k,v])=>k+' '+v).join(' · ');}},error));
+    ['BTCUSDT','ETHUSDT','BNBUSDT'].forEach(s=>F.onSnapshot(F.doc(db,'market_consensus',s),d=>{const x=d.data();if(x){c[s.slice(0,3)]=x.consenso;consenso.textContent='Consenso del bot: '+Object.entries(c).map(([k,v])=>k+' '+v).join(' · ');}},errorEn('market_consensus')));
 
-    /* Trade Logger del bot: precisión real */
-    const tl=document.createElement('div');tl.style.marginTop='6px';panel.appendChild(tl);
-    F.onSnapshot(F.query(F.collection(db,'trades'),F.orderBy('openedAt','desc'),F.limit(200)),q=>{
-      const l=q.docs.map(d=>d.data());
-      const fila=(n,x)=>{const w=x.filter(t=>t.estado==='win').length,p=x.filter(t=>t.estado==='loss').length,to=x.filter(t=>t.estado==='timeout').length,c=x.filter(t=>t.estado!=='open');
-        return `${n}: ${w+p?Math.round(w/(w+p)*100)+'%':'--'} (${w}G ${p}P ${to} por tiempo) · PnL medio ${c.length?(c.reduce((a,t)=>a+t.pnlPct,0)/c.length).toFixed(3)+'%':'--'} · abiertas ${x.length-c.length}`;};
-      const claves=[...new Set(l.map(t=>t.par+' '+t.tf))].sort();
-      tl.innerHTML='<b>Señales del bot (últimas 200)</b><br>'+(l.length?[fila('Global',l),...claves.map(k=>fila(k.replace('USDT',''),l.filter(t=>t.par+' '+t.tf===k)))].join('<br>'):'Aún no hay señales.');
-    },error);
+    
 
-    /* Velas guardadas por el bot: solo el par y temporalidad que estás viendo (ahorra lecturas) */
+    /* market_data: pocos documentos por par y temporalidad */
     const escuchando=new Set();
     setInterval(()=>{
       if(!currentUser)return;
       const sym=getActiveSym(),tf=activeTf(),key=sym+'_'+tf;
-      if(!DUR[tf]||!['BTCUSDT','ETHUSDT'].includes(sym)||escuchando.has(key))return;
+      if(!DUR[tf]||!['BTCUSDT','ETHUSDT','BNBUSDT'].includes(sym)||escuchando.has(key))return;
       escuchando.add(key);
-      const q=F.query(F.collection(db,'market_candles'),F.orderBy(F.documentId()),F.startAt(`${key}_${Date.now()-200*DUR[tf]}`),F.endAt(key+'_\uf8ff'));
-      F.onSnapshot(q,s=>{datos[key]=s.docs.map(d=>d.data()).sort((a,b)=>a.t-b.t);fuente=s.metadata.fromCache?'Datos en caché.':'Datos en vivo de Firestore.';pintar();},e=>{escuchando.delete(key);error(e);});
+      const dia=tf==='5m'||tf==='15m',desde=new Date(Date.now()-{'5m':2,'15m':4,'1h':40,'1d':400}[tf]*864e5).toISOString().slice(0,dia?10:7);
+      const q=F.query(F.collection(db,'market_data'),F.orderBy(F.documentId()),F.startAt(key+'_'+desde),F.endAt(key+'_\uf8ff'));
+      F.onSnapshot(q,s=>{
+        datos[key]=s.docs.flatMap(d=>Object.entries(d.data().velas||{})).map(([t,v])=>{const x=v.split(',');return {t:+t,o:+x[0],h:+x[1],l:+x[2],c:+x[3],ema7:+x[6],ema25:+x[7],rsi:+x[8],patron:x[10]};}).sort((a,b)=>a.t-b.t);
+        fuente=s.metadata.fromCache?'Datos en caché.':'Datos en vivo de Firestore.';pintar();
+      },e=>{escuchando.delete(key);errorEn('market_data')(e);});
     },1500);
+    /* bot_trades: señales del bot (papel) y tus operaciones reales cerradas */
+    const tm=document.createElement('div');tm.style.marginTop='6px';panel.appendChild(tm);
+    const desdeId=String(Date.now()-30*864e5),grupos={papel:[],real:[]};
+    const resumen=()=>{
+      const sym=getActiveSym(),tf=activeTf();
+      const fila=(n,l)=>{const w=l.filter(t=>t.estado==='win').length,p=l.filter(t=>t.estado==='loss').length,c=l.filter(t=>t.estado!=='open');return `${n}: ${tasa(w,w+p)}${c.length?' · PnL medio '+(c.reduce((a,t)=>a+t.pnlPct,0)/c.length).toFixed(3)+'%':''}`;};
+      const par=grupos.papel.filter(t=>t.par===sym&&t.tf===tf),real=grupos.real.filter(t=>t.par===sym);
+      operaciones.length=0;grupos.real.forEach(t=>operaciones.push({sym:t.par,pnl:t.pnlPct,cerrada:t.closedAt}));
+      const vel=datos[sym+'_'+tf]||[],m=vel.length>30?modeloBase(vel):null,decid=par.filter(t=>t.estado==='win'||t.estado==='loss'),wr=decid.length?decid.filter(t=>t.estado==='win').length/decid.length:0;
+      const lado=m&&m.muestras>=30?(m.probSube>=.55?'alcista':m.probSube<=.45?'bajista':''):'';
+      tm.innerHTML=`<b>Mercado + resultados</b><br>${fila('Señales del bot '+tf,par)}<br>${fila('Tus entradas reales',real)}<br>Último patrón: ${vel.at(-1)?.patron?.replace('_',' ')||'ninguno'}<br>Lectura conjunta: ${lado&&decid.length>=30&&wr>=.5?'sesgo '+lado+' con historial suficiente':'sin ventaja demostrada'}`;
+    };
+    const leer=(origen,filtro)=>F.onSnapshot(F.query(F.collection(db,'bot_trades'),filtro,F.where(F.documentId(),'>=',desdeId)),q=>{grupos[origen]=q.docs.map(d=>d.data());resumen();},errorEn('bot_trades'));
+    leer('papel',F.where('origen','==','papel'));leer('real',F.where('uid','==',u.uid));
+    setInterval(resumen,5000);
+    /* ===== IA: predicciones y calibración del servidor, en vivo ===== */
+    const av=Object.assign({voz:true,sonido:true,push:false,'5m':true,'15m':true,'1h':true,'1d':true,'ENTRADA FUERTE':true,'ENTRADA TEMPRANA':true},store('tlg_av',{}));
+    let preds=[],calib=[],primera=true,nota='';
+    const fab=document.createElement('button');fab.className='primary';fab.textContent='✨ IA';fab.style.cssText='position:fixed;left:10px;bottom:84px;z-index:36;border-radius:20px;padding:8px 12px;font-size:12px';document.body.appendChild(fab);
+    const win=document.createElement('div');win.className='modal';win.style.display='none';win.innerHTML='<div class="glass col" style="margin-top:16px;max-height:88vh;overflow:auto;font-size:12px"></div>';document.body.appendChild(win);
+    const caja=win.firstChild;
+    const avisar=t=>{if(av.sonido){try{const c=new AudioContext(),o=c.createOscillator();o.connect(c.destination);o.frequency.value=880;o.start();o.stop(c.currentTime+.25);}catch{}}if(av.voz)speak(t);if(av.push&&window.Notification?.permission==='granted'){try{new Notification('Scanner',{body:t});}catch{}}toast(t);};
+    const chk=(k,n)=>`<label style="margin-right:8px"><input type="checkbox" style="width:auto" data-av="${k}" ${av[k]?'checked':''}> ${n}</label>`;
+    const dibujar=()=>{
+      if(win.style.display==='none')return;
+      const sym=getActiveSym();
+      const filas=['5m','15m','1h','1d'].map(tf=>{
+        const p=preds.find(x=>x.par===sym&&x.timeframe===tf),c=calib.find(x=>x.par===sym&&x.tf===tf),v=c?.vivo;
+        return `<div><b>${tf}</b> · en vivo: ${v?.n?Math.round(v.w/v.n*100)+'% de '+v.n:'sin muestras'}<br>${p?`<span style="color:${p.nivel==='ENTRADA FUERTE'?'#86efac':p.nivel==='NO ENTRAR'?'#94a3b8':'#fcd34d'}">${p.nivel} · ${p.direccion} · ${p.confianza_pct}% (${p.muestras} casos) · ${p.patron_vela_detectado}</span><br><span class="muted">${new Date(p.t).toLocaleString()} · $${p.precio_entrada} · ${p.resultado||'en curso'}</span>`:'sin predicción aún'}</div>`;}).join('<hr>');
+      const sl=!store('tlg_sl_off',false);
+      caja.innerHTML=`<strong>IA del servidor · ${sym.replace('USDT','')}</strong>${filas}<div class="muted">${nota}</div>
+      <button data-a="mercado">Verificar mercado antes de operar</button><div id="vm"></div>
+      <div><b>Avisos</b><br>${chk('voz','Voz')}${chk('sonido','Sonido')}${chk('push','Notificación')}<br>${['5m','15m','1h','1d'].map(t=>chk(t,t)).join('')}<br>${chk('ENTRADA FUERTE','Fuerte')}${chk('ENTRADA TEMPRANA','Temprana')}</div>
+      <button data-a="probar">Probar voz y sonido</button>
+      <label><input type="checkbox" style="width:auto" data-a="sl" ${sl?'checked':''}> Stop-Loss diario activado</label>
+      <label>Límite diario (% del saldo)<input type="number" id="slPct" step="any" value="${riskCfg.stopPct||20}"></label>
+      <button data-a="reset">Reiniciar PnL del día</button>
+      <button data-a="forzar">Forzar comentario de Gemini ahora</button>
+      <div class="muted">PnL simulado: apuesta $<input id="apu" type="number" step="any" value="${store('tlg_apu',2)}" style="width:60px"> cuota que pagas (centavos) <input id="cuo" type="number" value="${store('tlg_cuo',60)}" style="width:60px"></div>
+      <button data-a="hist">Rendimiento, PnL simulado y CSV</button><div id="hist"></div><button data-a="cerrar">Cerrar</button>`;
+    };
+    fab.onclick=()=>{win.style.display='block';dibujar();};
+    caja.onchange=e=>{const t=e.target;
+      if(t.dataset.av){av[t.dataset.av]=t.checked;put('tlg_av',av);if(t.dataset.av==='push'&&t.checked)window.Notification?.requestPermission();}
+      if(t.dataset.a==='sl'){put('tlg_sl_off',!t.checked);updateGuardBanner();}
+      if(t.id==='apu'&&+t.value>0)put('tlg_apu',+t.value);
+      if(t.id==='cuo'&&+t.value>0&&+t.value<100)put('tlg_cuo',+t.value);
+      if(t.id==='slPct'&&+t.value>0){applyDayCap(riskCfg.bank,Math.min(100,+t.value));updateGuardBanner();}};
+    caja.onclick=e=>{const a=e.target.dataset.a;
+      if(a==='cerrar')win.style.display='none';
+      if(a==='forzar')F.setDoc(F.doc(db,'bot_commands','calibrar'),{at:Date.now()}).then(()=>toast('Pedido enviado (máximo uno cada 5 min)')).catch(errorEn('bot_commands'));
+      if(a==='hist')historial();
+      if(a==='probar')avisar('Prueba de voz: entrada temprana en Bitcoin quince minutos, subir');
+      if(a==='reset'){riskState.manualResetAt=Date.now();riskState.stoppedDate='';riskState.cooldownUntil=0;put(RISK_STATE_KEY,riskState);sc.pos=sc.pos.filter(p=>p.pnl==null);saveSc();updateGuardBanner();toast('PnL del día reiniciado');}
+      if(a==='mercado'){const k=kAct(),o=caja.querySelector('#vm');if(!k||k.length<31)return o.textContent='Sin datos suficientes';
+        const i=calcIndicators(k,activeWinSec()),r=k.slice(-11,-1).reduce((s,c)=>s+c[3]-c[4],0)/10,u=k[k.length-1],malo=i.adx<18||i.volRel<.5||u[3]-u[4]>2.5*r;
+        o.textContent=malo?`⚠️ MERCADO POCO FAVORABLE (ADX ${i.adx.toFixed(0)}, volumen ${i.volRel.toFixed(2)}x). Mejor esperar.`:'🟢 Sin señales de mercado muerto ni extremo. No garantiza acierto.';}};
+    async function historial(){
+      const o=caja.querySelector('#hist');o.textContent='Cargando…';
+      try{
+        const l=(await F.getDocs(F.query(F.collection(db,'predictions_log'),F.orderBy('t','desc'),F.limit(1000)))).docs.map(d=>d.data());
+        const hechas=l.filter(p=>p.resultado&&p.nivel!=='NO ENTRAR'&&!p.anomalia),apu=store('tlg_apu',2),q=store('tlg_cuo',60)/100;
+        const ve=t=>new Date(t-4*36e5).toISOString(),hoy=ve(Date.now()).slice(0,10);
+        const linea=(n,x)=>{const w=x.filter(p=>p.resultado==='EXITO').length;return `${n}: ${x.length?Math.round(w/x.length*100)+'% de '+x.length+' · $'+(w*apu*(1/q-1)-(x.length-w)*apu).toFixed(2):'sin datos'}`;};
+        const por=(f)=>{const g={};hechas.forEach(p=>(g[f(p)]||=[]).push(p));return Object.keys(g).sort().map(k=>linea(k,g[k])).join('<br>');};
+        const cols=['par','timeframe','t','direccion','nivel','confianza_pct','muestras','patron_vela_detectado','precio_entrada','adx','rsi','volumen_rel','contexto_mtf','resultado','cambio_pct_real','anomalia'];
+        const csv=[cols.join(','),...l.map(p=>cols.map(c=>`"${c==='t'?ve(p.t).slice(0,19):p[c]??''}"`).join(','))].join('\n');
+        o.innerHTML=`<b>${linea('Hoy (Caracas)',hechas.filter(p=>ve(p.t).startsWith(hoy)))}</b><br>${linea('Últimas '+l.length,hechas)}<br><br><b>Por patrón</b><br>${por(p=>p.timeframe+' '+p.patron_vela_detectado)}<br><br><b>Por horario (Caracas)</b><br>${por(p=>p.timeframe+' '+String(Math.floor(+ve(p.t).slice(11,13)/4)*4).padStart(2,'0')+'h')}<br><a download="predictions_log.csv" href="${URL.createObjectURL(new Blob([csv],{type:'text/csv'}))}">Descargar CSV</a><br><textarea rows="3" style="width:100%" onclick="this.select()">${csv.replace(/</g,'&lt;')}</textarea><div class="muted">PnL teórico con cuota fija; la real cambia en cada entrada.</div>`;
+      }catch(e){o.textContent='Error: '+(e.code||e.message);}
+    }
+    /* Encabezado: antigüedad del dato, volatilidad extrema y noticias */
+    const hdr=document.createElement('span');hdr.style.gridColumn='1';live.append(hdr);let noticia=null;
+    F.onSnapshot(F.doc(db,'bot_news_alert','current'),d=>{noticia=d.data();},errorEn('bot_news_alert'));
+    setInterval(()=>{if(!currentUser)return;
+      const seg=Hub.age(getActiveSym())/1000,k=kAct(),ex=k&&k.length>11&&(k[k.length-1][3]-k[k.length-1][4])>2.5*k.slice(-11,-1).reduce((s,c)=>s+c[3]-c[4],0)/10;
+      const n=noticia&&noticia.nivel!=='NORMAL'&&Date.now()-noticia.timestamp<36e5?` · 📰 ${noticia.nivel}: ${noticia.resumen_1_linea}`:'';
+      hdr.textContent=(isFinite(seg)?`Actualizado hace ${Math.round(seg)}s`:'Sin dato en vivo')+(ex?' · ⚠️ VOLATILIDAD EXTREMA':'')+n;hdr.style.color=!(seg<=30)||ex||n?'#fcd34d':'';
+    },1000);
+    F.onSnapshot(F.query(F.collection(db,'predictions_log'),F.orderBy('t','desc'),F.limit(100)),q=>{
+      preds=q.docs.map(d=>d.data());
+      if(!primera&&!q.metadata.fromCache)q.docChanges().forEach(c=>{const p=c.doc.data();if(c.type==='added'&&av[p.timeframe]&&av[p.nivel]&&Date.now()-p.timestamp<60000)avisar(`${p.nivel} en ${p.par.replace('USDT','')} ${p.timeframe}, ${p.direccion}, confianza ${p.confianza_pct} por ciento`);});
+      if(!q.metadata.fromCache)primera=false;dibujar();},errorEn('predictions_log'));
+    F.onSnapshot(F.collection(db,'bot_calibration'),q=>{calib=q.docs.map(d=>d.data());dibujar();},errorEn('bot_calibration'));
+    F.onSnapshot(F.doc(db,'bot_status','current'),d=>{nota=d.data()?.ia?'Comentario de Gemini: '+d.data().ia:'Gemini: sin comentario todavía';dibujar();},errorEn('bot_status'));
+
+    /* Respaldo de tus señales y comparación con su propio historial */
+    const nube=new Map(),colSig=F.collection(db,'users',u.uid,'signals'),idSig=h=>`${h.t}_${h.sym}_${h.iv}`;
+    const comparar=()=>{const g={};nube.forEach(h=>{if(h.status==='win'||h.status==='lose'){const k=h.sym+'_'+h.iv,r=g[k]||(g[k]={n:0,w:0});r.n++;if(h.status==='win')r.w++;}});
+      window.vetoNube=new Set(Object.entries(g).filter(([,r])=>r.n>=30&&r.w/r.n<.5).map(([k])=>k));};
+    F.getDocs(F.query(colSig,F.orderBy('t','desc'),F.limit(500))).then(q=>{
+      q.forEach(d=>{const x=d.data();nube.set(d.id,x);if(!signalHistory.some(h=>idSig(h)===d.id))signalHistory.push(x);});
+      signalHistory.sort((a,b)=>a.t-b.t);try{localStorage.setItem(HISTORY_KEY,JSON.stringify(signalHistory));}catch{}renderTodayEntries();comparar();
+      setInterval(()=>{signalHistory.forEach(h=>{const id=idSig(h),x=JSON.parse(JSON.stringify(h));if(JSON.stringify(nube.get(id))===JSON.stringify(x))return;const antes=nube.get(id);nube.set(id,x);F.setDoc(F.doc(colSig,id),x).catch(e=>{antes?nube.set(id,antes):nube.delete(id);errorEn('signals')(e);});});comparar();},10000);
+    }).catch(errorEn('signals'));
+    const subidas=new Set(store('tlg_bt_sent',[]));
+    setInterval(()=>pos.filter(p=>p.cerrada&&!subidas.has(p.id)).forEach(p=>{
+      subidas.add(p.id);const bruto=(p.salida-p.entrada)/p.entrada*100*p.dir;
+      F.setDoc(F.doc(db,'bot_trades',p.id+'_'+u.uid),{origen:'real',uid:u.uid,par:p.sym,tf:'manual',direccion:p.dir>0?'long':'short',entrada:p.entrada,salida:p.salida,tp:p.tp,sl:p.sl,openedAt:p.id,closedAt:p.cerrada,pnlPct:+(bruto-2*p.fee).toFixed(4),estado:p.pnl>0?'win':'loss'})
+        .then(()=>put('tlg_bt_sent',[...subidas].slice(-500))).catch(e=>{subidas.delete(p.id);errorEn('bot_trades')(e);});
+    }),5000);
 
     /* Operaciones: lectura y sincronización */
     const ref=(col,id)=>F.doc(db,'users',u.uid,col,String(id)),visto={},enviados=new Set(store('tlg_fs_sent',[]));
     const limpia=p=>{const {mae,mfe,visto:_v,alerta,alertaTf,ign,hit,...r}=p;return JSON.parse(JSON.stringify(r));};
-    F.onSnapshot(F.query(F.collection(db,'users',u.uid,'trades_history'),F.orderBy('cerrada','desc'),F.limit(100)),s=>{operaciones.length=0;s.forEach(d=>operaciones.push(d.data()));pintar();},error);
     const subir=()=>pos.forEach(p=>{
       if(!p.cerrada){const j=JSON.stringify(limpia(p));if(visto[p.id]!==j){visto[p.id]=j;F.setDoc(ref('positions_active',p.id),JSON.parse(j)).catch(e=>{delete visto[p.id];error(e);});}}
       else if(!enviados.has(p.id)){
@@ -2910,7 +3023,14 @@ async function conectar(){
       if(!sincronizando){sincronizando=true;subir();setInterval(subir,5000);}
     },error);
   });
-  A.signInAnonymously(auth).catch(error);
+  const cuenta=document.createElement('details');cuenta.innerHTML='<summary>Cuenta de respaldo</summary><input id="accMail" type="email" placeholder="correo"><input id="accPass" type="password" placeholder="clave nueva (mínimo 6)"><button type="button" id="accOk">Guardar o recuperar</button>';mas.appendChild(cuenta);
+  cuenta.querySelector('#accOk').onclick=async()=>{
+    const m=cuenta.querySelector('#accMail').value.trim(),c=cuenta.querySelector('#accPass').value;
+    try{await A.linkWithCredential(auth.currentUser,A.EmailAuthProvider.credential(m,c));toast('Respaldo asociado a tu correo');}
+    catch(e){if(e.code==='auth/email-already-in-use'){try{await A.signInWithEmailAndPassword(auth,m,c);location.reload();}catch(x){toast(x.code);}}else toast(e.code);}
+  };
+  await auth.authStateReady();
+  if(!auth.currentUser)A.signInAnonymously(auth).catch(error);
 }
 </script>
 </body>
