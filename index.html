@@ -2354,7 +2354,7 @@ function pintar(cv,k,a,b,o={}){
   if(se){const i=k.findIndex(c=>c[0]===se.candleStart)-a;if(i>=0&&i<n){x.fillStyle='rgba(253,224,71,.18)';x.fillRect(X(i)-cw/2,T,cw,ph);x.strokeStyle='#fde047';x.lineWidth=2;x.strokeRect(X(i)-cw/2-1,Y(k[i+a][3])-4,cw+2,Y(k[i+a][4])-Y(k[i+a][3])+8);x.lineWidth=1;x.fillStyle='#fde047';x.fillText('ENTRADA '+se.dir,Math.max(L,Math.min(X(i)-30,W-R-80)),T+34);}}
   cv._patHit=null;
   const pats=patrones(k.slice(0,-1)),iP=k.length-2-a;
-  if(pats.length&&iP>=0&&iP<n){const dir=pats[0].dir,col=dir>0?'38,194,129':'240,82,95';x.fillStyle=`rgba(${col},.13)`;x.fillRect(X(iP)-cw*1.5,T,cw*2,ph);x.fillStyle=`rgb(${col})`;const tx=Math.max(L,Math.min(X(iP)-40,W-R-110)),et=pats[0].n+' ⓘ';x.fillText(et,tx,T+9);cv._patHit={n:pats[0].n,x:tx,y:T+6,w:x.measureText(et).width};}
+  if(store('tlg_pat',false)&&pats.length&&iP>=0&&iP<n){const dir=pats[0].dir,col=dir>0?'38,194,129':'240,82,95';x.fillStyle=`rgba(${col},.13)`;x.fillRect(X(iP)-cw*1.5,T,cw*2,ph);x.fillStyle=`rgb(${col})`;const tx=Math.max(L,Math.min(X(iP)-40,W-R-110)),et=pats[0].n+' ⓘ';x.fillText(et,tx,T+9);cv._patHit={n:pats[0].n,x:tx,y:T+6,w:x.measureText(et).width};}
   const linea=(p,col,txt,dash)=>{x.setLineDash(dash);x.strokeStyle=col;x.beginPath();x.moveTo(L,Y(p));x.lineTo(W-R,Y(p));x.stroke();x.setLineDash([]);x.fillStyle=col;x.fillRect(W-R,Y(p)-7,R,14);x.fillStyle='#07101c';x.fillText(txt,W-R+3,Y(p)+3);};
   if(store('tlg_bb',false)){
     const banda=[[],[],[]];
@@ -2764,7 +2764,7 @@ document.addEventListener('click',e=>{
   const h=e.target._patHit;if(h){const r=e.target.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;if(x>=h.x-8&&x<=h.x+h.w+8&&y>=h.y-14&&y<=h.y+14)explicarPatron(h.n);}
 });
 const barraG=document.createElement('div');barraG.style.cssText='font-size:12px;margin:4px 0;display:flex;flex-wrap:wrap;gap:12px;align-items:center';
-barraG.innerHTML=`<label><input type="checkbox" style="width:auto" data-g="tlg_bb" ${store('tlg_bb',false)?'checked':''}> Bollinger</label><label><input type="checkbox" style="width:auto" data-g="tlg_sr" ${store('tlg_sr',true)?'checked':''}> Soporte/Resistencia</label><label><input type="checkbox" style="width:auto" data-g="tlg_vwap" ${store('tlg_vwap',true)?'checked':''}> VWAP</label><label><input type="checkbox" style="width:auto" data-g="tlg_div" ${store('tlg_div',true)?'checked':''}> Divergencias</label><span id="patAhora" style="min-width:150px;min-height:28px"></span>`;
+barraG.innerHTML=`<label><input type="checkbox" style="width:auto" data-g="tlg_bb" ${store('tlg_bb',false)?'checked':''}> Bollinger</label><label><input type="checkbox" style="width:auto" data-g="tlg_sr" ${store('tlg_sr',true)?'checked':''}> Soporte/Resistencia</label><label><input type="checkbox" style="width:auto" data-g="tlg_vwap" ${store('tlg_vwap',true)?'checked':''}> VWAP</label><label><input type="checkbox" style="width:auto" data-g="tlg_div" ${store('tlg_div',true)?'checked':''}> Divergencias</label><label><input type="checkbox" style="width:auto" data-g="tlg_pat" ${store('tlg_pat',false)?'checked':''}> Marcar patrón</label><span id="patAhora" style="min-width:150px;min-height:28px"></span>`;
 barraG.onchange=e=>{put(e.target.dataset.g,e.target.checked);if(currentView==='view-signals')dibujarVelas();else drawTfView(activeTf());};
 setInterval(()=>{
   if(!currentUser)return;
@@ -2877,7 +2877,7 @@ const fabB=document.getElementById('aiFab');if(fabB){fabB.removeAttribute('oncli
 window.predsNube=[];
 const DURH={'5m':3e5,'15m':9e5,'1h':36e5,'1d':864e5};
 function entradasDe(sym){
-  const desde=Date.now()-864e5,srv=window.predsNube.filter(p=>p.par===sym&&p.nivel!=='NO ENTRAR'&&p.t>=desde).map(p=>({sym,iv:p.timeframe,t:p.t,candleStart:p.t,dir:p.direccion,conf:p.confianza_pct,open:p.precio_entrada,status:p.resultado==='EXITO'?'win':p.resultado==='FALLO'?'lose':'pending',origen:'Servidor',nota:p.nivel+' · '+p.patron_vela_detectado}));
+  const desde=new Date().setHours(0,0,0,0),srv=window.predsNube.filter(p=>p.par===sym&&p.nivel!=='NO ENTRAR'&&p.t>=desde).map(p=>({sym,iv:p.timeframe,t:p.t,candleStart:p.t,dir:p.direccion,conf:p.confianza_pct,open:p.precio_entrada,status:p.resultado==='EXITO'?'win':p.resultado==='FALLO'?'lose':'pending',origen:'Servidor',nota:p.nivel+' · '+p.patron_vela_detectado}));
   const tel=signalHistory.filter(h=>h.sym===sym&&h.t>=desde&&!srv.some(s=>s.iv===h.iv&&s.t===h.candleStart)).map(h=>({sym,iv:h.iv,t:h.t,candleStart:h.candleStart,dir:h.dir,conf:h.conf,open:h.open,status:h.status,origen:'Teléfono',nota:h.why||''}));
   return [...srv,...tel].sort((a,b)=>b.candleStart-a.candleStart);
 }
@@ -2898,10 +2898,10 @@ function pintarHistorial(){
   const lista=unica?todas.filter(e=>e.iv===unica.iv&&e.candleStart===unica.t):todas.filter(e=>filtro==='todas'||e.status===filtro||e.iv===filtro);
   const g=todas.filter(e=>e.status==='win').length,p=todas.filter(e=>e.status==='lose').length;
   const chip=(v,n)=>`<button type="button" data-f="${v}" class="${filtro===v&&!unica?'active':''}" style="padding:3px 8px">${n}</button>`;
-  const html=`<strong>Entradas del Bot · ${sym.replace('USDT','')} (24 h)</strong><div class="muted">${g} ganadas · ${p} falladas${g+p?' · '+Math.round(g/(g+p)*100)+'%':''}</div>
+  const html=`<strong>Historial del día · ${sym.replace('USDT','')}</strong><div class="muted">${g} ganadas · ${p} falladas${g+p?' · '+Math.round(g/(g+p)*100)+'%':''}</div>
   <div style="display:flex;gap:4px;flex-wrap:wrap;margin:6px 0">${chip('todas','Todas')}${chip('win','Ganadas')}${chip('lose','Falladas')}${['5m','15m','1h','1d'].map(t=>chip(t,t)).join('')}</div>`
   +(unica?'<button type="button" data-f="ver">← Ver todas</button>':'')
-  +(lista.slice(0,40).map(e=>`<div data-e="${e.iv}|${e.candleStart}" style="padding:8px 0;border-top:1px solid #ffffff1a;font-size:12px;cursor:pointer"><b style="color:${e.dir==='SUBIR'?'#22c55e':'#ef4444'}">${e.dir==='SUBIR'?'↑':'↓'} ${e.iv} ${e.dir}</b> ${new Date(e.candleStart).toLocaleTimeString().slice(0,5)} · $${e.open} · ${Math.round(e.conf||0)}%<span style="float:right;font-weight:800;color:${e.status==='win'?'#22c55e':e.status==='lose'?'#ef4444':'#fcd34d'}">${e.status==='win'?'GANADA':e.status==='lose'?'FALLADA':Date.now()<e.candleStart+(DURH[e.iv]||0)?'EN CURSO':'PENDIENTE'}</span><div class="muted">${e.origen}${e.nota?' · '+String(e.nota).replace(/</g,'&lt;').slice(0,90):''}</div></div>`).join('')||'<div class="muted">Sin entradas con este filtro.</div>');
+  +(lista.slice(0,40).map(e=>`<div data-e="${e.iv}|${e.candleStart}" style="padding:8px 0;border-top:1px solid #ffffff1a;font-size:12px;cursor:pointer"><b style="color:${e.dir==='SUBIR'?'#22c55e':'#ef4444'}">${e.sym.replace('USDT','')} ${e.iv} ${e.dir==='SUBIR'?'↑':'↓'} ${e.dir}</b> ${new Date(e.candleStart).toLocaleTimeString().slice(0,5)} · ${Math.round(e.conf||0)}%<span style="float:right;font-weight:800;color:${e.status==='win'?'#22c55e':e.status==='lose'?'#ef4444':'#fcd34d'}">${e.status==='win'?'GANADA':e.status==='lose'?'FALLADA':Date.now()<e.candleStart+(DURH[e.iv]||0)?'EN CURSO':'PENDIENTE'}</span></div>`).join('')||'<div class="muted">Sin entradas con este filtro.</div>');
   if(hp._h!==html){hp._h=html;hp.innerHTML=html;}
 }
 hp.onclick=ev=>{
@@ -2926,6 +2926,17 @@ centro.addEventListener('click',ev=>{
 const cm=document.createElement('style');cm.textContent=`#liveBar{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 32px!important;gap:0 6px!important;padding:4px 8px!important;font-size:10.5px!important;margin-bottom:6px!important}
 #liveBar span{display:block!important;min-height:0!important;height:16px;line-height:16px!important;white-space:nowrap!important;overflow:hidden;text-overflow:ellipsis;grid-column:auto!important;font-size:10.5px!important}#livePnl{display:none!important}
 #fabTrade{grid-column:3!important;grid-row:1/3!important;width:32px!important;height:32px!important;font-size:14px!important}#quick{grid-column:1/4!important}`;document.head.appendChild(cm);
+
+/* ===== v9: gráfica limpia, resumen del bot e historial compacto ===== */
+marcas=(sym,iv)=>{const s=window.selEntry;return s&&s.sym===sym?entradasDe(sym).filter(e=>e.iv===iv&&e.candleStart===s.t):[];};
+if(!store('tlg_v9',0)){put('tlg_v9',1);put('tlg_div',false);put('tlg_pat',false);}
+const resumenBot=document.createElement('span');resumenBot.style.cssText='grid-column:1/3!important;font-weight:800';live.appendChild(resumenBot);
+const z=document.createElement('style');z.textContent='#mktState{display:none!important}#liveBar{padding:3px 8px!important}';document.head.appendChild(z);
+function pintarResumen(){
+  const l=['BTCUSDT','ETHUSDT','BNBUSDT'].flatMap(entradasDe),g=l.filter(e=>e.status==='win').length,p=l.filter(e=>e.status==='lose').length;
+  resumenBot.textContent=`v9 · Bot hoy: ${l.length} entradas · ✅ ${g} · ❌ ${p}${g+p?' · '+Math.round(g/(g+p)*100)+'%':''}`;
+}
+setInterval(()=>{if(currentUser)pintarResumen();},1500);
 
 const savedUser=localStorage.getItem(SESSION_KEY);
 if(savedUser){try{const u=JSON.parse(savedUser);if(u&&u.email)setTimeout(()=>openApp(u),0);}catch{localStorage.removeItem(SESSION_KEY);}}
@@ -3064,7 +3075,7 @@ async function conectar(){
     if(!navigator.onLine)return poner('🟠 Sin internet: copia guardada','#fdba74');
     if(worker===false)return poner('🟡 Worker dormido o reconectando…','#fcd34d');
     if(!respondio||deCache)return poner('🟡 Conectando a Firestore…','#fcd34d');
-    const min=latido?Math.round((Date.now()-latido)/60000):null,n=worker?` · ${worker.marketRecords??0} velas · ${worker.botTrades?.total??0} operaciones`:'';
+    const min=latido?Math.round((Date.now()-latido)/60000):null,n='';
     if(worker?.error)return poner('🟠 Worker con error: '+worker.error,'#fdba74');
     if(min===null||min>11)return poner('🟡 Conectado, sin latido reciente del bot'+n,'#fcd34d');
     poner(`🟢 Bot nube activo (hace ${min} min)`+n,'#86efac');
@@ -3191,8 +3202,8 @@ async function conectar(){
       if(!primera&&!q.metadata.fromCache)q.docChanges().forEach(c=>{const p=c.doc.data();if(c.type==='added'&&av[p.timeframe]&&av[p.nivel]&&Date.now()-p.timestamp<60000)avisar(`${p.nivel} en ${p.par.replace('USDT','')} ${p.timeframe}, ${p.direccion}, confianza ${p.confianza_pct} por ciento`);});
       if(!q.metadata.fromCache)primera=false;dibujar();},errorEn('predictions_log'));
     const porClave={},oidas=new Set();
-    setInterval(()=>{if(!currentUser)return;const sym=getActiveSym();['5m','15m','1h','1d'].forEach(tf=>{const k=sym+'_'+tf;if(oidas.has(k))return;oidas.add(k);
-      F.onSnapshot(F.query(F.collection(db,'predictions_log'),F.orderBy(F.documentId()),F.startAt(k+'_'+(Date.now()-864e5)),F.endAt(k+'_\uf8ff')),q=>{porClave[k]=q.docs.map(d=>d.data());window.predsNube=Object.values(porClave).flat();renderTodayEntries();},e=>{oidas.delete(k);errorEn('predictions_log')(e);});});},1500);
+    setInterval(()=>{if(!currentUser)return;['BTCUSDT','ETHUSDT','BNBUSDT'].forEach(sym=>['5m','15m','1h','1d'].forEach(tf=>{const k=sym+'_'+tf;if(oidas.has(k))return;oidas.add(k);
+      F.onSnapshot(F.query(F.collection(db,'predictions_log'),F.orderBy(F.documentId()),F.startAt(k+'_'+(new Date().setHours(0,0,0,0))),F.endAt(k+'_\uf8ff')),q=>{porClave[k]=q.docs.map(d=>d.data());window.predsNube=Object.values(porClave).flat();renderTodayEntries();},e=>{oidas.delete(k);errorEn('predictions_log')(e);});}));},1500);
     F.onSnapshot(F.collection(db,'bot_calibration'),q=>{calib=q.docs.map(d=>d.data());dibujar();},errorEn('bot_calibration'));
     F.onSnapshot(F.doc(db,'bot_status','current'),d=>{iaTexto=d.data()?.ia||'';iaHora=d.data()?.at||0;dibujar();},errorEn('bot_status'));
     ['BTCUSDT','ETHUSDT','BNBUSDT'].forEach(sm=>F.onSnapshot(F.doc(db,'market_consensus',sm),d=>{consensos[sm]=d.data();dibujar();},errorEn('market_consensus')));
