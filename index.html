@@ -2869,7 +2869,7 @@ function bandido(){
   const pop=document.createElement('div');pop.id='bpop';pop.style.cssText='position:fixed;right:10px;bottom:138px;width:218px;max-height:46vh;overflow:auto;z-index:60;background:#0b1220f5;border:1px solid #38bdf8;border-radius:14px;padding:10px;font-size:11.5px';
   pop.innerHTML=`<strong>Bandido · ${sym.replace('USDT','')} ${tf}</strong><div style="font-size:15px;font-weight:900;color:${v[1]}">${v[0]}</div>
   <div style="line-height:1.5">Tendencia EMA: ${i.e7>i.e25?'al alza':'a la baja'}<br>Precio ${c[2]>w?'sobre':'bajo'} VWAP ($${w.toFixed(2)})<br>RSI ${i.rsi.toFixed(0)} · ADX ${i.adx.toFixed(0)} · Volumen ${i.volRel.toFixed(2)}x<br>Divergencia: ${d?(d.dir>0?'alcista':'bajista'):'ninguna'}<br>Soporte ${nv.sup??'--'} · Resistencia ${nv.res??'--'}<br>Patrón: ${p?chipPat(p.n):'ninguno'}${flojo?'<br>Mercado con poca fuerza o volumen.':''}</div>
-  <div style="display:flex;gap:4px;margin-top:6px"><button type="button" style="flex:1;padding:4px" onclick="document.getElementById('bpop').remove();document.getElementById('iaFab')?.click()">IA servidor</button><button type="button" style="padding:4px 8px" onclick="document.getElementById('bpop').remove()">✕</button></div><div class="muted">No garantiza el resultado.</div>`;document.body.appendChild(pop);
+  <div class="muted" style="margin-top:6px">${(window.diagIA||'Gemini: sin diagnóstico aún').replace(/</g,'&lt;')}</div><div style="display:flex;gap:4px;margin-top:6px"><button type="button" style="flex:1;padding:4px" onclick="document.getElementById('bpop').remove();document.getElementById('iaFab')?.click()">IA servidor</button><button type="button" style="padding:4px 8px" onclick="document.getElementById('bpop').remove()">✕</button></div><div class="muted">No garantiza el resultado.</div>`;document.body.appendChild(pop);
 }
 const fabB=document.getElementById('aiFab');if(fabB){fabB.removeAttribute('onclick');fabB.onclick=bandido;fabB.title='Bandido: analizar';}
 
@@ -2877,8 +2877,9 @@ const fabB=document.getElementById('aiFab');if(fabB){fabB.removeAttribute('oncli
 window.predsNube=[];
 const DURH={'5m':3e5,'15m':9e5,'1h':36e5,'1d':864e5};
 function entradasDe(sym){
-  const desde=new Date().setHours(0,0,0,0),srv=window.predsNube.filter(p=>p.par===sym&&p.nivel!=='NO ENTRAR'&&p.t>=desde).map(p=>({sym,iv:p.timeframe,t:p.t,candleStart:p.t,dir:p.direccion,conf:p.confianza_pct,open:p.precio_entrada,status:p.resultado==='EXITO'?'win':p.resultado==='FALLO'?'lose':'pending',hora:p.timestamp,origen:'Servidor',nota:p.nivel+' · '+p.patron_vela_detectado}));
-  const tel=signalHistory.filter(h=>h.sym===sym&&h.t>=desde&&!srv.some(s=>s.iv===h.iv&&s.t===h.candleStart)).map(h=>({sym,iv:h.iv,t:h.t,candleStart:h.candleStart,dir:h.dir,conf:h.conf,open:h.open,status:h.status,hora:h.t,man:h.manual,origen:'Teléfono',nota:h.why||''}));
+  const desde=new Date().setHours(0,0,0,0),srv=window.predsNube.filter(p=>p.par===sym&&p.nivel==='PREDICCION'&&p.t>=desde).map(p=>({sym,iv:p.timeframe,t:p.t,candleStart:p.t,dir:p.direccion,conf:p.confianza_pct,open:p.precio_entrada,status:p.resultado==='EXITO'?'win':p.resultado==='FALLO'?'lose':'pending',hora:p.timestamp,origen:'Servidor',nota:p.nivel+' · '+p.patron_vela_detectado}));
+  return srv.sort((a,b)=>b.candleStart-a.candleStart);
+  const tel=signalHistory.filter(h=>h.sym===sym&&h.t>=desde).map(h=>({sym,iv:h.iv,t:h.t,candleStart:h.candleStart,dir:h.dir,conf:h.conf,open:h.open,status:h.status,hora:h.t,man:h.manual,origen:'Teléfono',nota:h.why||''}));
   return [...srv,...tel].sort((a,b)=>b.candleStart-a.candleStart);
 }
 marcas=(sym,iv)=>entradasDe(sym).filter(e=>e.iv===iv);
@@ -2955,7 +2956,7 @@ const resumenBot=document.createElement('span');resumenBot.style.cssText='grid-c
 const z=document.createElement('style');z.textContent='#liveBar span[hidden]{display:none!important}#mktState{display:none!important}#liveBar{padding:3px 8px!important}';document.head.appendChild(z);
 function pintarResumen(){
   const l=['BTCUSDT','ETHUSDT','BNBUSDT'].flatMap(entradasDe),g=l.filter(e=>e.status==='win').length,p=l.filter(e=>e.status==='lose').length;
-  resumenBot.textContent=`v11 · Bot hoy: ${l.length} entradas · ✅ ${g} · ❌ ${p}${g+p?' · '+Math.round(g/(g+p)*100)+'%':''}`;
+  resumenBot.textContent=`v14 · Fijas hoy: ${l.length} entradas · ✅ ${g} · ❌ ${p}${g+p?' · '+Math.round(g/(g+p)*100)+'%':''}`;
 }
 setInterval(()=>{if(currentUser)pintarResumen();},1500);
 
@@ -2986,9 +2987,63 @@ function pintarCompleto(){
 }
 setInterval(()=>{if(!currentUser)return;const s=document.getElementById(currentView);if(!s||!['view-signals','view-15m','view-1h','view-1d'].includes(currentView))return;
   if(hp.parentElement!==s)s.appendChild(hp);
-  if(hp.previousElementSibling!==totales)hp.before(totales);
-  if(s.lastElementChild!==completo)s.appendChild(completo);
   pintarCompleto();},1100);
+
+/* ===== v12: tres listas separadas, ±$ en todas y ganancia del día al final ===== */
+window.scalps=[];let pest='A';
+const manual=store('tlg_manual',{});
+const hora24=t=>new Date(t).toLocaleTimeString('es-ES',{hour12:false});
+const res=x=>x==='EXITO'||x==='win'?'win':x==='FALLO'||x==='loss'||x==='lose'?'lose':x==='timeout'?'timeout':'pending';
+function lista(sym){
+  const hoy=new Date().setHours(0,0,0,0),srv=window.predsNube.filter(p=>p.par===sym&&p.t>=hoy);
+  const aPred=p=>({k:'A_'+sym+p.timeframe+p.t,iv:p.timeframe,t:p.t,hora:p.timestamp,dir:p.direccion,conf:p.confianza_pct,st:res(p.resultado),nota:(p.momento==='pre-entrada'?'pre-entrada, faltaban '+Math.floor(p.tiempo_restante_seg/60)+':'+String(p.tiempo_restante_seg%60).padStart(2,'0'):p.momento||'')+' · '+(p.contexto_mtf||'')});
+  const aScalp=x=>({k:'B_'+sym+x.tf+x.openedAt,iv:x.tf,t:x.vela||x.openedAt,hora:x.openedAt,dir:x.direccion==='long'?'SUBIR':'BAJAR',conf:x.confianza,st:res(x.estado),nota:`Entrada ${x.entrada} · TP ${x.tp} · SL ${x.sl}${x.libro_bids!=null?' · libro '+Math.round(x.libro_bids*100)+'% compra':''}`});
+  const sc_=window.scalps.filter(x=>x.par===sym&&x.regla==='scalp_v2');
+  let l;
+  if(pest==='A')l=srv.filter(p=>p.nivel==='PREDICCION').map(aPred);
+  else if(pest==='B')l=sc_.filter(x=>x.modo==='principal').map(aScalp);
+  else l=[...srv.filter(p=>p.nivel!=='PREDICCION').map(aPred),...sc_.filter(x=>x.modo!=='principal').map(aScalp),
+    ...signalHistory.filter(h=>h.sym===sym&&h.t>=hoy).map(h=>({k:'T_'+sym+h.iv+h.candleStart,iv:h.iv,t:h.candleStart,hora:h.t,dir:h.dir,conf:h.conf,st:res(h.status),nota:'señal del teléfono',tel:h}))];
+  return l.sort((a,b)=>b.hora-a.hora);
+}
+pintarHistorial=function(){
+  if(hp.contains(document.activeElement)&&document.activeElement.tagName==='INPUT')return;
+  const sym=getActiveSym();if(unica&&unica.sym!==sym)unica=null;
+  const todas=lista(sym),l=unica?todas.filter(e=>e.k===unica.k):todas,g=todas.filter(e=>e.st==='win').length,f=todas.filter(e=>e.st==='lose').length;
+  const tab=(v,n)=>`<button type="button" data-p="${v}" class="${pest===v?'active':''}" style="flex:1;padding:5px 2px">${n}</button>`;
+  const html=`<strong>Entradas del bot · ${sym.replace('USDT','')}</strong><div style="display:flex;gap:4px;margin:6px 0">${tab('A','Predicciones')}${tab('B','Scalping')}${tab('C','Observación')}</div>
+  <div class="muted">${todas.length} hoy · ${g} aciertos · ${f} fallos${g+f?' · '+Math.round(g/(g+f)*100)+'%':''}</div>`+(unica?'<button type="button" data-p="ver">← Ver todas</button>':'')+
+  (l.slice(0,60).map(e=>{const c=e.st==='win'?'#22c55e':e.st==='lose'?'#ef4444':'#fcd34d';
+    return `<div data-k="${e.k}" style="padding:8px 0;border-top:1px solid #ffffff1a;display:flex;gap:8px;align-items:center;cursor:pointer"><div style="flex:1;font-size:12px"><b>${sym.replace('USDT','')}/USDT ${e.iv}</b> <b style="color:${e.dir==='SUBIR'?'#22c55e':'#ef4444'}">${e.dir}</b>${e.conf!=null?' · '+Math.round(e.conf)+'%':''}<div class="muted">${hora24(e.hora)} · ${e.nota}</div></div><b style="color:${c};font-size:11px">${{win:'ACIERTO',lose:'FALLO',timeout:'POR TIEMPO',pending:'PENDIENTE'}[e.st]}</b><input type="number" step="any" inputmode="decimal" placeholder="±$" data-m="${e.k}" value="${manual[e.k]?.v??e.tel?.manual??''}" style="width:60px;padding:5px"></div>`;}).join('')||'<div class="muted">Sin entradas todavía.</div>');
+  if(hp._h!==html){hp._h=html;hp.innerHTML=html;}
+};
+renderTodayEntries=pintarHistorial;
+hp.onchange=ev=>{
+  const k=ev.target.dataset.m;if(!k)return;const v=parseFloat(ev.target.value),e=lista(getActiveSym()).find(x=>x.k===k);
+  if(e?.tel){e.tel.manual=Number.isFinite(v)?v:null;try{localStorage.setItem(HISTORY_KEY,JSON.stringify(signalHistory));}catch{}delete manual[k];}
+  else if(Number.isFinite(v))manual[k]={v,t:e?.hora||Date.now()};else delete manual[k];
+  put('tlg_manual',manual);ev.target.blur();updateGuardBanner();
+};
+hp.onclick=ev=>{
+  if(ev.target.tagName==='INPUT')return;
+  const p=ev.target.closest('[data-p]')?.dataset.p;if(p){unica=null;if(p!=='ver')pest=p;return pintarHistorial();}
+  const k=ev.target.closest('[data-k]')?.dataset.k;if(!k)return;const sym=getActiveSym(),e=lista(sym).find(x=>x.k===k);if(!e)return;
+  unica={sym,k};pintarHistorial();irA(sym,e.iv,e.t);
+};
+marcas=(sym,iv)=>{const s=window.selEntry;if(!s||s.sym!==sym)return [];
+  const guardada=pest;let r=[];for(const p of ['A','B','C']){pest=p;r=lista(sym).filter(e=>e.iv===iv&&e.t===s.t);if(r.length)break;}pest=guardada;
+  return r.slice(0,1).map(e=>({sym,iv,candleStart:e.t,dir:e.dir,conf:e.conf,status:e.st}));};
+pintarCompleto=function(){
+  completo.remove();
+  const hoy=new Date().setHours(0,0,0,0),v=[...Object.values(manual).filter(x=>x.t>=hoy).map(x=>x.v),...signalHistory.filter(h=>h.t>=hoy&&h.manual!=null).map(h=>h.manual)];
+  const g=v.filter(x=>x>0).reduce((a,b)=>a+b,0),p=v.filter(x=>x<0).reduce((a,b)=>a+b,0);
+  const h=`<strong>Ganancia / Pérdida del día (manual)</strong><div>Ganado +$${g.toFixed(2)} · Perdido −$${Math.abs(p).toFixed(2)}</div><b style="font-size:20px;color:${g+p>=0?'#22c55e':'#ef4444'}">${g+p>=0?'+':'−'}$${Math.abs(g+p).toFixed(2)}</b>`;
+  if(totales._h!==h){totales._h=h;totales.innerHTML=h;}
+};
+setInterval(()=>{const s=document.getElementById(currentView);if(!currentUser||!s||!['view-signals','view-15m','view-1h','view-1d'].includes(currentView))return;
+  if(hp.parentElement!==s)s.appendChild(hp);
+  if(totales.parentElement!==s||hp.nextElementSibling!==totales)hp.after(totales);
+  [curso,posBox].forEach(e=>{if(e.parentElement!==s)s.appendChild(e);});},1200);
 
 const savedUser=localStorage.getItem(SESSION_KEY);
 if(savedUser){try{const u=JSON.parse(savedUser);if(u&&u.email)setTimeout(()=>openApp(u),0);}catch{localStorage.removeItem(SESSION_KEY);}}
@@ -3175,7 +3230,7 @@ async function conectar(){
     leer('papel',F.where('origen','==','papel'));leer('real',F.where('uid','==',u.uid));
     setInterval(resumen,5000);
     /* ===== IA: predicciones y calibración del servidor, en vivo ===== */
-    const av=Object.assign({voz:true,sonido:true,push:false,'5m':true,'15m':true,'1h':true,'1d':true,'ENTRADA FUERTE':true,'ENTRADA TEMPRANA':true},store('tlg_av',{}));
+    const av=Object.assign({voz:true,sonido:true,push:false,'5m':true,'15m':true,'1h':true,'1d':true,'ENTRADA FUERTE':true,'ENTRADA TEMPRANA':true,PREDICCION:true},store('tlg_av',{}));
     let preds=[],calib=[],primera=true,nota='';
     const fab=document.createElement('button');fab.className='primary';fab.textContent='✨ IA';fab.id='iaFab';fab.style.cssText='position:fixed;left:10px;bottom:84px;z-index:36;border-radius:20px;padding:8px 12px;font-size:12px';document.body.appendChild(fab);
     const win=document.createElement('div');win.className='modal';win.style.display='none';win.innerHTML='<div class="glass col" style="margin-top:16px;max-height:88vh;overflow:auto;font-size:12px"></div>';document.body.appendChild(win);
@@ -3190,7 +3245,7 @@ async function conectar(){
     <div class="row"><button class="primary" data-a="forzar" style="flex:1">Analizar ahora</button><button data-a="senal" style="flex:1">Ver última señal</button><button data-a="cerrar">Minimizar</button></div>
     <details><summary>Ajustes e historial</summary><div id="aj"></div></details>`;
     const $c=s=>caja.querySelector(s);
-    const ajustes=()=>{$c('#aj').innerHTML=`<div><b>Avisos</b><br>${chk('voz','Voz')}${chk('sonido','Sonido')}${chk('push','Notificación')}<br>${['5m','15m','1h','1d'].map(t=>chk(t,t)).join('')}<br>${chk('ENTRADA FUERTE','Fuerte')}${chk('ENTRADA TEMPRANA','Temprana')}</div>
+    const ajustes=()=>{$c('#aj').innerHTML=`<div><b>Avisos</b><br>${chk('voz','Voz')}${chk('sonido','Sonido')}${chk('push','Notificación')}<br>${['5m','15m','1h','1d'].map(t=>chk(t,t)).join('')}<br>${chk('PREDICCION','Predicciones')}</div>
       <button data-a="probar">Probar voz y sonido</button><button data-a="mercado">Verificar mercado</button><br>
       <label><input type="checkbox" style="width:auto" data-a="sl" ${store('tlg_sl_off',false)?'':'checked'}> Stop-Loss diario</label>
       <label>Límite diario (%)<input type="number" id="slPct" step="any" value="${riskCfg.stopPct||20}"></label><button data-a="reset">Reiniciar PnL del día</button>
@@ -3251,9 +3306,24 @@ async function conectar(){
     },1000);
     F.onSnapshot(F.query(F.collection(db,'predictions_log'),F.orderBy('t','desc'),F.limit(100)),q=>{
       preds=q.docs.map(d=>d.data());
-      if(!primera&&!q.metadata.fromCache)q.docChanges().forEach(c=>{const p=c.doc.data();if(c.type==='added'&&av[p.timeframe]&&av[p.nivel]&&Date.now()-p.timestamp<60000)avisar(`${p.nivel} en ${p.par.replace('USDT','')} ${p.timeframe}, ${p.direccion}, confianza ${p.confianza_pct} por ciento`);});
+      if(!primera&&!q.metadata.fromCache)q.docChanges().forEach(c=>{const p=c.doc.data();if(c.type==='added'&&av[p.timeframe]&&av[p.nivel]&&Date.now()-p.timestamp<60000)avisar(`${p.momento==='pre-entrada'?'Pre-entrada':'Predicción'} en ${p.par.replace('USDT','')} ${p.timeframe}, ${p.direccion}, confianza ${p.confianza_pct} por ciento`);});
       if(!q.metadata.fromCache)primera=false;dibujar();},errorEn('predictions_log'));
     F.getDocs(F.query(F.collection(db,'predictions_log'),F.orderBy('t','desc'),F.limit(1000))).then(q=>{window.predsTodas=q.docs.map(d=>d.data());}).catch(errorEn('predictions_log'));
+    F.onSnapshot(F.query(F.collection(db,'bot_trades'),F.where('origen','==','papel'),F.where(F.documentId(),'>=',String(new Date().setHours(0,0,0,0)))),q=>{window.scalps=q.docs.map(d=>d.data());q.docChanges().forEach(c=>{const x=c.doc.data();if(c.type==='added'&&x.modo==='principal'&&av.PREDICCION&&Date.now()-x.openedAt<60000)avisar(`Scalping ${x.par.replace('USDT','')} ${x.tf}, ${x.direccion==='long'?'comprar':'vender'} en ${x.entrada}`);});},errorEn('bot_trades'));
+    F.onSnapshot(F.doc(db,'bot_status','current'),d=>{window.diagIA=d.data()?.ia||'';},errorEn('bot_status'));
+    /* Panel del bot: registros, motores, libro y horario */
+    const pb=document.createElement('details');pb.className='verdict-box';pb.style.cssText='margin:4px 0;font-size:12px';pb.innerHTML='<summary id="pbS">Bot: cargando…</summary><div id="pbD" style="line-height:1.7"></div>';document.getElementById('topCoins').before(pb);
+    let panelBot=null;F.onSnapshot(F.doc(db,'bot_status','panel'),d=>{panelBot=d.data();},errorEn('bot_status'));
+    setInterval(()=>{if(!currentUser||!panelBot)return;const sym=getActiveSym(),h=panelBot.horas?.[new Date().getUTCHours()],o=panelBot.libros?.[sym];
+      const consejo=!h||h.estado==='SIN DATOS'?'SIN DATOS':h.estado==='CONFUSO'?'⛔ ESPERAR':h.estado==='FAVORABLE'?'🟢 OPERAR con señal':'🟡 Solo con señal';
+      const ult=window.predsNube.filter(p=>p.par===sym&&p.timeframe==='5m').sort((a,b)=>b.t-a.t)[0],viva=ult&&Date.now()-ult.t<3e5;
+      pb.querySelector('#pbS').textContent=(viva?`${ult.nivel==='PREDICCION'?'🟢 OPERAR':'⛔ ESPERAR'} · ${sym.replace('USDT','')} ${ult.direccion==='SUBIR'?'↑':'↓'} ${ult.confianza_pct}%${ult.umbral_pct?' (pide '+ult.umbral_pct+'%)':''}`:`${consejo} · ${panelBot.registros||0} registros`);
+      const apr=Object.entries(panelBot.aprendizaje||{}).map(([tf,x])=>`${tf}: ${x.velas} velas · señales de prueba ${x.senales}${x.acierto!=null?' → '+x.acierto+'%':''} · ${x.escenariosPenalizados} escenarios penalizados\n   pesos: ${x.pesos.map(q=>q[0]+' '+(q[1]>0?'+':'')+q[1]).join(', ')}`).join('\n');
+      const hoy=new Date().setHours(0,0,0,0),m=(l)=>{const g=l.filter(x=>x==='win').length,f=l.filter(x=>x==='lose').length;return `${l.length} hoy · ${g}✅ ${f}❌${g+f?' · '+Math.round(g/(g+f)*100)+'%':''}`;};
+      const a=window.predsNube.filter(p=>p.nivel==='PREDICCION'&&p.timeframe==='5m'&&p.t>=hoy).map(p=>res(p.resultado)),b=window.scalps.filter(x=>x.regla==='scalp_v2'&&x.modo==='principal').map(x=>res(x.estado));
+      const mejores=Object.entries(panelBot.horas||{}).filter(([,x])=>x.estado==='FAVORABLE').map(([i])=>new Date(Date.UTC(2027,0,1,+i)).getHours()+'h').join(', ');
+      pb.querySelector('#pbD').textContent=`Registros: ${panelBot.registros||0}\nAPRENDIZAJE\n${apr||'calculando…'}\n\nMotor A (5m al cierre): ${m(a)}\nMotor B (15m/1h/1d): ${m(b)}\nLibro ${sym.replace('USDT','')}: ${o?Math.round(o.bids*100)+'% compra'+(o.muroCompra?' · muro compra '+o.muroCompra:'')+(o.muroVenta?' · muro venta '+o.muroVenta:''):'sin dato'}\nHorario ahora: ${h?h.estado+' ('+h.acierto+'% en '+h.casos+' casos)':'sin datos'}\nHoras favorables (tu hora): ${mejores||'ninguna por ahora'}\nNoticias: ${panelBot.noticias||'sin datos'}\nActualizado ${new Date(panelBot.at).toLocaleTimeString('es-ES',{hour12:false})}`;
+      pb.querySelector('#pbD').style.whiteSpace='pre-line';},3000);
     const porClave={},oidas=new Set();
     setInterval(()=>{if(!currentUser)return;['BTCUSDT','ETHUSDT','BNBUSDT'].forEach(sym=>['5m','15m','1h','1d'].forEach(tf=>{const k=sym+'_'+tf;if(oidas.has(k))return;oidas.add(k);
       F.onSnapshot(F.query(F.collection(db,'predictions_log'),F.orderBy(F.documentId()),F.startAt(k+'_'+(new Date().setHours(0,0,0,0))),F.endAt(k+'_\uf8ff')),q=>{porClave[k]=q.docs.map(d=>d.data());window.predsNube=Object.values(porClave).flat();renderTodayEntries();},e=>{oidas.delete(k);errorEn('predictions_log')(e);});}));},1500);
