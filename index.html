@@ -3064,7 +3064,6 @@ setInterval(()=>{
   if(!currentUser)return;const k=kAct(),sym=getActiveSym(),px=Hub.px[sym]?.price??(k?.length?k[k.length-1][2]:null),W=activeWinSec();
   const q=k?.length?Math.max(0,Math.round(k[k.length-1][0]/1000+W-Hub.now()/1000)):0,h=Math.floor(q/3600),m=Math.floor(q%3600/60),s=String(q%60).padStart(2,'0');
   const ok=estadoRed(sym)==='LIVE';
-  if(!head15.firstChild)head15.innerHTML='<div><span class="punto15"></span><span class="muted" id="h15a"></span><div id="h15b" style="font-size:22px;font-weight:900"></div></div><div style="text-align:right;min-width:90px"><span class="muted">Cierra en</span><div id="h15c" style="font-size:22px;font-weight:900"></div></div>';
   head15.querySelector('.punto15').style.background=ok?'#22c55e':'#f59e0b';
   head15.querySelector('#h15a').textContent=`${ok?'En vivo':'Reconectando'} · ${sym.replace('USDT','')} ${activeTf()}`;
   head15.querySelector('#h15b').textContent='$'+(px??'--');
@@ -3190,8 +3189,59 @@ setInterval(()=>{
   pon('c18b',cloud.textContent);
   pon('c18c',`${sym.replace('USDT','')} $${px??'--'}`);
   pon('c18d',`Saldo $${(riskCfg.bank+pl).toFixed(2)} (${pl>=0?'+':'−'}${Math.abs(pl).toFixed(2)})`,pl<0?'#fca5a5':'#86efac');
-  pon('c18e',linea16.textContent.replace('v17 ','v18 '));
+  pon('c18e',linea16.textContent.replace('v17 ','v19 '));
 },500);
+
+/* ===== v19: barra en vivo compacta y panel "Entradas del bot de hoy" ===== */
+const css19=document.createElement('style');css19.textContent=`
+.vivo15{grid-column:1/3;min-height:40px!important;height:40px;box-sizing:border-box;padding:4px 10px!important;overflow:hidden;flex-wrap:nowrap}
+.h19{display:flex;align-items:baseline;gap:6px;min-width:0;white-space:nowrap}
+.c19{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0 4px}.c19>div{text-align:center;border:1px solid #24344d;border-radius:10px;padding:5px}.c19 b{display:block;font-size:17px}
+.e19{display:grid;grid-template-columns:28px minmax(0,1fr) 66px 56px;gap:6px;align-items:center;padding:7px 0;border-top:1px solid #1e2c44;font-size:11.5px}.e19 input{width:100%;padding:4px;font-size:12px}
+.b19{display:flex;gap:4px;flex-wrap:wrap;margin:5px 0}.b19 button{padding:5px 10px}`;document.head.appendChild(css19);
+barraV.style.display='grid';barraV.style.gridTemplateColumns='auto minmax(0,1fr)';barraV.style.minHeight='0';barraG.style.gridColumn='1/3';
+[...barraV.children].filter(e=>e.tagName==='SPAN').forEach(e=>e.style.cssText+=';min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis');
+head15.innerHTML='<div class="h19"><span class="punto15"></span><span class="muted" id="h15a"></span><b id="h15b" style="font-size:18px"></b></div><div class="h19"><span class="muted">Cierra en</span><b id="h15c" style="font-size:18px;min-width:52px;text-align:right"></b></div>';
+const pn=document.createElement('div');pn.className='glass';pn.style.margin='8px 0';
+let mon19='',tf19='',todas19=false;
+function pintarHoy(){
+  if(pn.contains(document.activeElement)&&document.activeElement.tagName==='INPUT')return;
+  const hoy=new Date().setHours(0,0,0,0),sym=mon19||getActiveSym(),tf=tf19||activeTf();
+  const l=window.predsNube.filter(p=>p.bin&&p.par===sym&&p.timeframe===tf&&p.timestamp>=hoy&&(todas19||p.nivel!=='OBSERVACION')).sort((a,b)=>b.timestamp-a.timestamp);
+  const clave=p=>'A_'+p.par+p.timeframe+p.t;
+  const g=l.filter(p=>p.resultado==='EXITO').length,f=l.filter(p=>p.resultado==='FALLO').length;
+  const din=Object.entries(manual).filter(([k,x])=>k.startsWith('A_'+sym+tf)&&x.t>=hoy).map(([,x])=>x.v);
+  const gan=din.filter(v=>v>0).reduce((a,b)=>a+b,0),per=din.filter(v=>v<0).reduce((a,b)=>a+b,0),tot=gan+per;
+  const chip=(attr,v,on,n)=>`<button type="button" ${attr}="${v}" class="${on?'active':''}">${n}</button>`;
+  const caja=(n,v,c)=>`<div><span class="muted">${n}</span><b style="color:${c||'#fff'}">${v}</b></div>`;
+  const usd=v=>(v>0?'+':v<0?'−':'')+'$'+Math.abs(v).toFixed(2);
+  const html=`<strong>Entradas del bot de hoy</strong>
+  <div class="b19">${['BTCUSDT','ETHUSDT','BNBUSDT'].map(s=>chip('data-m19',s,s===sym,s.replace('USDT',''))).join('')}</div>
+  <div class="b19">${['5m','15m','1h','1d'].map(t=>chip('data-t19',t,t===tf,t)).join('')}${chip('data-a19','1',todas19,'Ver ESPERAR')}</div>`+
+  (l.slice(0,50).map(p=>{const [ic,col]=ICONO[p.par],est=p.resultado==='EXITO'?['ACIERTO','#22c55e']:p.resultado==='FALLO'?['FALLO','#ef4444']:['PENDIENTE','#fbbf24'];
+    const mov=p.precio_cierre?` → ${p.precio_cierre} (${p.cambio_pct_real>0?'+':''}${(+p.cambio_pct_real).toFixed(3)}%)`:'';
+    return `<div class="e19"><span style="width:28px;height:28px;border-radius:50%;background:${col};display:flex;align-items:center;justify-content:center;font-weight:900">${ic}</span>
+    <div style="min-width:0"><b>${p.par.replace('USDT','')}/USDT</b> ${hora24(p.timestamp)}<br><b style="color:${p.direccion==='SUBIR'?'#22c55e':'#ef4444'}">${p.direccion}</b> · ${Math.round(p.confianza_pct)}%${p.nivel==='OBSERVACION'?' · <span class="muted">ESPERAR</span>':''}<br><span class="muted">$${p.precio_entrada}${mov}</span></div>
+    <b style="color:${est[1]};font-size:10.5px;text-align:center">${est[0]}</b><input type="number" step="any" inputmode="decimal" placeholder="±$" data-n="${clave(p)}" value="${manual[clave(p)]?.v??''}"></div>`;}).join('')||'<div class="muted">Sin señales de 70 % o más hoy en esta vista.</div>')+
+  `<div class="c19">${caja(todas19?'Velas hoy':'Señales hoy',l.length)}${caja('Aciertos',g,'#22c55e')}${caja('Fallos',f,'#ef4444')}</div>
+  <div class="muted">Winrate: ${g+f?Math.round(g/(g+f)*100)+'%':'--'} (${l.length-g-f} pendientes por cerrar)</div>
+  <strong style="display:block;margin-top:8px">Ganancia / Pérdida del Día (manual)</strong>
+  <div class="c19">${caja('Total',usd(tot),tot<0?'#ef4444':'#22c55e')}${caja('Ganado',usd(gan),'#22c55e')}${caja('Perdido',usd(per),'#ef4444')}</div>`;
+  if(pn._h!==html){pn._h=html;pn.innerHTML=html;}
+}
+pn.onclick=e=>{const d=e.target.dataset;if(d.m19)mon19=d.m19;else if(d.t19)tf19=d.t19;else if(d.a19)todas19=!todas19;else return;pintarHoy();};
+pn.onchange=e=>{
+  const k=e.target.dataset.n;if(!k)return;const v=parseFloat(e.target.value),p=window.predsNube.find(q=>'A_'+q.par+q.timeframe+q.t===k);
+  if(Number.isFinite(v))manual[k]={v,t:p?.timestamp||Date.now()};else delete manual[k];
+  put('tlg_manual',manual);e.target.blur();pintarHoy();
+};
+let vista19='';
+setInterval(()=>{
+  if(!currentUser||!['view-signals','view-15m','view-1h','view-1d'].includes(currentView))return;
+  const v=getActiveSym()+activeTf();if(v!==vista19){vista19=v;mon19='';tf19='';}   // sigue la gráfica al cambiarla
+  if(hp.parentElement&&hp.previousElementSibling!==pn)hp.before(pn);
+  pintarHoy();
+},900);
 
 const savedUser=localStorage.getItem(SESSION_KEY);
 if(savedUser){try{const u=JSON.parse(savedUser);if(u&&u.email)setTimeout(()=>openApp(u),0);}catch{localStorage.removeItem(SESSION_KEY);}}
