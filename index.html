@@ -3064,7 +3064,11 @@ setInterval(()=>{
   if(!currentUser)return;const k=kAct(),sym=getActiveSym(),px=Hub.px[sym]?.price??(k?.length?k[k.length-1][2]:null),W=activeWinSec();
   const q=k?.length?Math.max(0,Math.round(k[k.length-1][0]/1000+W-Hub.now()/1000)):0,h=Math.floor(q/3600),m=Math.floor(q%3600/60),s=String(q%60).padStart(2,'0');
   const ok=estadoRed(sym)==='LIVE';
-  head15.innerHTML=`<div><span class="punto15" style="${ok?'':'background:#f59e0b'}"></span><span class="muted">${ok?'En vivo':'Reconectando'} · ${sym.replace('USDT','')} ${activeTf()}</span><div style="font-size:22px;font-weight:900">$${px??'--'}</div></div><div style="text-align:right"><span class="muted">Cierra en</span><div style="font-size:22px;font-weight:900;font-variant-numeric:tabular-nums">${h?h+':'+String(m).padStart(2,'0'):m}:${s}</div></div>`;
+  if(!head15.firstChild)head15.innerHTML='<div><span class="punto15"></span><span class="muted" id="h15a"></span><div id="h15b" style="font-size:22px;font-weight:900"></div></div><div style="text-align:right;min-width:90px"><span class="muted">Cierra en</span><div id="h15c" style="font-size:22px;font-weight:900"></div></div>';
+  head15.querySelector('.punto15').style.background=ok?'#22c55e':'#f59e0b';
+  head15.querySelector('#h15a').textContent=`${ok?'En vivo':'Reconectando'} · ${sym.replace('USDT','')} ${activeTf()}`;
+  head15.querySelector('#h15b').textContent='$'+(px??'--');
+  head15.querySelector('#h15c').textContent=`${h?h+':'+String(m).padStart(2,'0'):m}:${s}`;
 },500);
 /* Un solo resumen: motores + dinero del día */
 let res15=document.createElement('div');res15.className='glass';res15.style.margin='8px 0';
@@ -3147,7 +3151,9 @@ pintarResumen15=function(){
   }
   const pc=(w,n)=>n?Math.round(w/n*100)+'% ('+w+'/'+n+')':'--';
   const html=`<strong>Acierto Subir/Bajar (sin comisión)</strong><div style="font-size:24px;font-weight:900">${pc(tot[0],tot[1])}</div><table class="t16"><tr class="muted"><th>Par</th><th>Señales</th><th>Fuertes</th><th>Todas las velas</th></tr>${filas||'<tr><td colspan="4">Aún sin velas cerradas</td></tr>'}</table>`;
-  if(cajaBin._h!==html){cajaBin._h=html;cajaBin.innerHTML=html;}
+  const cal=Object.entries(window.aciertos.calibracion||{}).sort().map(([k,[n,w]])=>`${k}%: ${Math.round(w/n*100)}% real (${n})`).join(' · ');
+  const todo=html+`<div class="muted">Confianza del modelo vs. acierto real: ${cal||'aún sin datos'}</div>`;
+  if(cajaBin._h!==todo){cajaBin._h=todo;cajaBin.innerHTML=todo;}
   const real=res15;res15=cajaSpot._d||(cajaSpot._d=cajaSpot.appendChild(document.createElement('div')));spot16();res15=real;
   if(cajaBin.parentElement!==res15){res15._h=null;res15.replaceChildren(cajaBin,cajaSpot);}
 };
@@ -3158,12 +3164,34 @@ setInterval(()=>{
   const s=document.getElementById(currentView),sym=getActiveSym(),tf=activeTf(),x=window.panelBot?.lecturas?.[sym+'_'+tf];
   resumenBot.style.setProperty('display','none','important');
   const u=window.predsNube.filter(q=>q.bin&&q.par===sym&&q.timeframe===tf&&q.fin>Date.now())[0];
-  linea16.textContent=u?`v17 · ${nom(sym)} ${tf}: ${u.direccion} ${hm(u.t)}-${hm(u.fin)} · ${u.confianza_pct}% ${u.nivel==='OBSERVACION'?'solo observar':u.nivel}`:`v17 · ${nom(sym)} ${tf}: predicción al abrir la próxima vela`;
+  linea16.textContent=u?`v17 · ${nom(sym)} ${tf}: ${u.direccion} ${hm(u.t)}-${hm(u.fin)} · ${u.confianza_pct}% ${u.nivel==='OBSERVACION'?'ESPERAR':u.nivel}`:`v17 · ${nom(sym)} ${tf}: predicción al abrir la próxima vela`;
   if(!s||!['view-signals','view-15m','view-1h','view-1d'].includes(currentView))return;
   const acc=document.getElementById('stocksBox')?.parentElement;
   const fin=[posBox,...(currentView==='view-signals'&&acc?[acc]:[])];
   if(s.lastElementChild!==fin[fin.length-1])fin.forEach(e=>s.appendChild(e));
 },800);
+
+/* ===== v18: cabecera fija (solo cambia el texto) ===== */
+const cab=document.createElement('div');cab.id='cab18';
+cab.innerHTML='<span id="c18a"></span><span id="c18b"></span><span id="c18c"></span><span id="c18d"></span><span id="c18e"></span>';
+const css18=document.createElement('style');css18.textContent=`#liveBar{display:none!important}
+#cab18{position:sticky;top:env(safe-area-inset-top,0px);z-index:40;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 40px;grid-template-rows:18px 22px 18px;column-gap:8px;min-height:74px;height:74px;box-sizing:border-box;padding:6px 10px;margin:0 0 8px;background:#0b1220;border:1px solid #24344d;border-radius:14px;font-variant-numeric:tabular-nums;contain:layout}
+#cab18>span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:11px;line-height:18px;min-width:0}
+#c18c{font-size:16px!important;font-weight:900;line-height:22px!important}#c18d{font-size:14px!important;font-weight:800;line-height:22px!important;text-align:right}#c18e{grid-column:1/3;font-weight:800}
+#cab18 #fabTrade{grid-column:3!important;grid-row:1/4!important;align-self:center;width:38px!important;height:38px!important}
+#cab18 #quick{position:absolute;left:0;right:0;top:76px;background:#0b1220;border:1px solid #24344d;border-radius:12px;padding:8px}
+#topCoins{min-height:96px;font-variant-numeric:tabular-nums}.vivo15{min-height:62px;font-variant-numeric:tabular-nums;overflow:hidden}`;document.head.appendChild(css18);
+live.before(cab);cab.append(fab,quick);
+const pon=(id,t,c)=>{const e=document.getElementById(id);if(e.textContent!==t)e.textContent=t;if(c!==undefined&&e.style.color!==c)e.style.color=c;};
+setInterval(()=>{
+  if(!currentUser)return;const sym=getActiveSym(),px=Hub.px[sym]?.price,ok=estadoRed(sym)==='LIVE',hoy=new Date().setHours(0,0,0,0);
+  const pl=[...Object.values(manual).filter(x=>x.t>=hoy).map(x=>x.v),...signalHistory.filter(x=>x.t>=hoy&&x.manual!=null).map(x=>x.manual)].reduce((a,b)=>a+b,0);
+  pon('c18a',ok?'🟢 En vivo':'🟡 Reconectando');
+  pon('c18b',cloud.textContent);
+  pon('c18c',`${sym.replace('USDT','')} $${px??'--'}`);
+  pon('c18d',`Saldo $${(riskCfg.bank+pl).toFixed(2)} (${pl>=0?'+':'−'}${Math.abs(pl).toFixed(2)})`,pl<0?'#fca5a5':'#86efac');
+  pon('c18e',linea16.textContent.replace('v17 ','v18 '));
+},500);
 
 const savedUser=localStorage.getItem(SESSION_KEY);
 if(savedUser){try{const u=JSON.parse(savedUser);if(u&&u.email)setTimeout(()=>openApp(u),0);}catch{localStorage.removeItem(SESSION_KEY);}}
