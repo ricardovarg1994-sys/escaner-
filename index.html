@@ -2934,9 +2934,40 @@ const resumenBot=document.createElement('span');resumenBot.style.cssText='grid-c
 const z=document.createElement('style');z.textContent='#mktState{display:none!important}#liveBar{padding:3px 8px!important}';document.head.appendChild(z);
 function pintarResumen(){
   const l=['BTCUSDT','ETHUSDT','BNBUSDT'].flatMap(entradasDe),g=l.filter(e=>e.status==='win').length,p=l.filter(e=>e.status==='lose').length;
-  resumenBot.textContent=`v9 · Bot hoy: ${l.length} entradas · ✅ ${g} · ❌ ${p}${g+p?' · '+Math.round(g/(g+p)*100)+'%':''}`;
+  resumenBot.textContent=`v10 · Bot hoy: ${l.length} entradas · ✅ ${g} · ❌ ${p}${g+p?' · '+Math.round(g/(g+p)*100)+'%':''}`;
 }
 setInterval(()=>{if(currentUser)pintarResumen();},1500);
+
+/* ===== v10: totales del día e historial completo ===== */
+window.predsTodas=[];
+let verMas=50;
+function historialCompleto(){
+  const mapa=new Map();
+  signalHistory.forEach(h=>mapa.set(h.sym+h.iv+h.candleStart,{sym:h.sym,iv:h.iv,t:h.candleStart,dir:h.dir,conf:h.conf,status:h.status}));
+  [...window.predsTodas,...window.predsNube].filter(p=>p.nivel!=='NO ENTRAR').forEach(p=>mapa.set(p.par+p.timeframe+p.t,{sym:p.par,iv:p.timeframe,t:p.t,dir:p.direccion,conf:p.confianza_pct,status:p.resultado==='EXITO'?'win':p.resultado==='FALLO'?'lose':'pending'}));
+  return [...mapa.values()].sort((a,b)=>b.t-a.t);
+}
+function cajas(titulo,l){
+  const g=l.filter(e=>e.status==='win').length,p=l.filter(e=>e.status==='lose').length;
+  const c=(n,v,col)=>`<div style="flex:1;text-align:center;border:1px solid #ffffff22;border-radius:12px;padding:6px"><div class="muted">${n}</div><b style="font-size:20px;color:${col}">${v}</b></div>`;
+  return `<strong>${titulo}${g+p?' · '+Math.round(g/(g+p)*100)+'% de acierto':''}</strong><div style="display:flex;gap:6px;margin:6px 0 10px">${c('Entradas',l.length,'#fff')}${c('Aciertos',g,'#22c55e')}${c('Fallos',p,'#ef4444')}</div>`;
+}
+const totales=document.createElement('div'),completo=document.createElement('div');totales.className=completo.className='glass';totales.style.margin=completo.style.margin='8px 0';
+completo.onclick=e=>{
+  if(e.target.closest('[data-mas]')){verMas+=100;return pintarCompleto();}
+  const d=e.target.closest('[data-h]')?.dataset.h;if(!d)return;const [sym,iv,t]=d.split('|');irA(sym,iv,+t);
+};
+function pintarCompleto(){
+  const todo=historialCompleto(),hoy=new Date().setHours(0,0,0,0);
+  const t=cajas('Hoy · todo el bot',todo.filter(e=>e.t>=hoy));if(totales._h!==t){totales._h=t;totales.innerHTML=t;}
+  const h=cajas('Historial completo del bot',todo)+todo.slice(0,verMas).map(e=>`<div data-h="${e.sym}|${e.iv}|${e.t}" style="padding:7px 0;border-top:1px solid #ffffff1a;font-size:12px"><b>${e.sym.replace('USDT','')}</b> ${e.iv} ${e.dir==='SUBIR'?'↑':'↓'} ${new Date(e.t).toLocaleDateString().slice(0,5)} ${new Date(e.t).toLocaleTimeString().slice(0,5)} · ${Math.round(e.conf||0)}%<b style="float:right;color:${e.status==='win'?'#22c55e':e.status==='lose'?'#ef4444':'#fcd34d'}">${e.status==='win'?'ACIERTO':e.status==='lose'?'FALLO':'PENDIENTE'}</b></div>`).join('')+(todo.length>verMas?'<button type="button" data-mas="1" style="width:100%">Ver más</button>':'');
+  if(completo._h!==h){completo._h=h;completo.innerHTML=h;}
+}
+setInterval(()=>{if(!currentUser)return;const s=document.getElementById(currentView);if(!s||!['view-signals','view-15m','view-1h','view-1d'].includes(currentView))return;
+  if(hp.parentElement!==s)s.appendChild(hp);
+  if(hp.previousElementSibling!==totales)hp.before(totales);
+  if(s.lastElementChild!==completo)s.appendChild(completo);
+  pintarCompleto();},1100);
 
 const savedUser=localStorage.getItem(SESSION_KEY);
 if(savedUser){try{const u=JSON.parse(savedUser);if(u&&u.email)setTimeout(()=>openApp(u),0);}catch{localStorage.removeItem(SESSION_KEY);}}
@@ -3201,6 +3232,7 @@ async function conectar(){
       preds=q.docs.map(d=>d.data());
       if(!primera&&!q.metadata.fromCache)q.docChanges().forEach(c=>{const p=c.doc.data();if(c.type==='added'&&av[p.timeframe]&&av[p.nivel]&&Date.now()-p.timestamp<60000)avisar(`${p.nivel} en ${p.par.replace('USDT','')} ${p.timeframe}, ${p.direccion}, confianza ${p.confianza_pct} por ciento`);});
       if(!q.metadata.fromCache)primera=false;dibujar();},errorEn('predictions_log'));
+    F.getDocs(F.query(F.collection(db,'predictions_log'),F.orderBy('t','desc'),F.limit(1000))).then(q=>{window.predsTodas=q.docs.map(d=>d.data());}).catch(errorEn('predictions_log'));
     const porClave={},oidas=new Set();
     setInterval(()=>{if(!currentUser)return;['BTCUSDT','ETHUSDT','BNBUSDT'].forEach(sym=>['5m','15m','1h','1d'].forEach(tf=>{const k=sym+'_'+tf;if(oidas.has(k))return;oidas.add(k);
       F.onSnapshot(F.query(F.collection(db,'predictions_log'),F.orderBy(F.documentId()),F.startAt(k+'_'+(new Date().setHours(0,0,0,0))),F.endAt(k+'_\uf8ff')),q=>{porClave[k]=q.docs.map(d=>d.data());window.predsNube=Object.values(porClave).flat();renderTodayEntries();},e=>{oidas.delete(k);errorEn('predictions_log')(e);});}));},1500);
