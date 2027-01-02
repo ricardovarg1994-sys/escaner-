@@ -2790,9 +2790,10 @@ function extras(x,o,k,a,b,n,X,Y,L,T,W,R,ph,cw){
   if(store('tlg_div',true))divergencias(k.slice(0,-1)).forEach(d=>{if(d.a<a||d.b>=b)return;const col=d.dir>0?'#22c55e':'#ef4444';x.strokeStyle=x.fillStyle=col;x.lineWidth=2;x.setLineDash([4,2]);x.beginPath();x.moveTo(X(d.a-a),Y(k[d.a][d.col]));x.lineTo(X(d.b-a),Y(k[d.b][d.col]));x.stroke();x.setLineDash([]);x.fillText(d.dir>0?'Div. alcista':'Div. bajista',X(d.b-a)-30,Y(k[d.b][d.col])+(d.dir>0?14:-8));});
   x.lineWidth=1;
   const flecha=(px,py,up)=>{x.fillStyle=up?'#22c55e':'#ef4444';x.beginPath();x.moveTo(px,py);x.lineTo(px-6,py+(up?10:-10));x.lineTo(px+6,py+(up?10:-10));x.fill();};
-  (o.marks||[]).forEach(e=>{const i=k.findIndex(c=>c[0]===e.candleStart)-a;if(i<0||i>=n)return;const c=k[i+a],up=e.dir==='SUBIR';
-    x.strokeStyle='#facc15';x.lineWidth=1.5;x.strokeRect(X(i)-cw/2,Y(c[3])-2,cw,Y(c[4])-Y(c[3])+4);x.lineWidth=1;
-    flecha(X(i),up?Y(c[4])+5:Y(c[3])-5,up);if(e.conf){x.fillStyle='#facc15';x.fillText(Math.round(e.conf)+'%',X(i)-9,up?Y(c[4])+25:Y(c[3])-19);}});
+  (o.marks||[]).forEach(e=>{const i=k.findIndex(c=>c[0]===e.candleStart)-a;if(i<0||i>=n)return;const c=k[i+a],up=e.dir==='SUBIR',px=X(i),py=up?Y(c[4])+4:Y(c[3])-4;
+    x.fillStyle=e.status==='win'?'#22c55e':e.status==='lose'?'#ef4444':up?'#facc15':'#c084fc';x.strokeStyle='#fff';x.lineWidth=1;
+    x.beginPath();x.moveTo(px,py);x.lineTo(px-6,py+(up?11:-11));x.lineTo(px+6,py+(up?11:-11));x.closePath();x.fill();x.stroke();
+    if(window.selEntry?.t===e.candleStart){x.strokeStyle='#facc15';x.lineWidth=2;x.strokeRect(px-cw/2-1,Y(c[3])-3,cw+2,Y(c[4])-Y(c[3])+6);x.lineWidth=1;}});
   const v=window.vela;if(v){const i=k.findIndex(c=>c[0]===v.t)-a;if(i>=0&&i<n){x.fillStyle='rgba(255,255,255,.12)';x.fillRect(X(i)-cw/2,T,cw,ph);x.strokeStyle='#fff';x.strokeRect(X(i)-cw/2,T,cw,ph);}}
   x.restore();
 }
@@ -3049,7 +3050,7 @@ const e15=document.createElement('style');e15.textContent=`
 body{background:#070d18}.glass{background:#101a2b!important;border:1px solid #24344d!important;border-radius:14px!important;padding:10px!important;box-shadow:none!important}
 label:has(>input[type=checkbox]){display:inline-flex;align-items:center;justify-content:center;min-width:72px;min-height:40px;padding:4px 10px;margin:2px;border:1px solid #2c3f5c;border-radius:10px;background:#0b1322;color:#94a3b8;font-size:12px;font-weight:700;cursor:pointer}
 label:has(>input[type=checkbox]:checked){background:#0e3a5c;border-color:#38bdf8;color:#e0f2fe}label>input[type=checkbox]{position:absolute;opacity:0;width:1px!important;height:1px}
-#stats,#roundTimer,#aiTimer,#signalBadge,#iaDecisionBox,#s15Timer,#s1hTimer,#s1dTimer{display:none!important}
+#stats,#roundTimer,#signalBadge,#iaDecisionBox,#s15Timer,#s1hTimer,#s1dTimer{display:none!important}
 #liveBar .r15hide{display:none!important}
 .f15{display:grid;grid-template-columns:34px 62px minmax(0,1fr) 74px 52px;gap:6px;align-items:center;padding:6px 0;border-top:1px solid #1e2c44;font-size:12px;cursor:pointer}
 .tf15{border:1px solid #38bdf8;border-radius:7px;text-align:center;font-weight:800;color:#7dd3fc;padding:3px 0}
@@ -3126,7 +3127,7 @@ pintarHistorial=function(){
   const chip=(v,n)=>`<button type="button" data-f16="${v}" class="${filtro16===v?'active':''}" style="padding:5px 9px">${n}</button>`;
   const html=`<strong>Historial del servidor</strong><div style="display:flex;gap:4px;flex-wrap:wrap;margin:6px 0">${chip('todas','Todas')}${TF16.map(t=>chip(t,t)).join('')}${['BTCUSDT','ETHUSDT','BNBUSDT'].map(s=>chip(s,nom(s))).join('')}</div>`+
   (l.slice(0,max16).map(e=>{const col=/POSITIVA|ACIERTO/.test(e.est)?'#22c55e':/NEGATIVA|FALLO/.test(e.est)?'#ef4444':'#fbbf24';
-    return `<div data-v16="${e.sym}|${e.tf}|${e.vela}" style="padding:6px 0;border-top:1px solid #1e2c44;font-size:12px;cursor:pointer"><span style="float:right;color:${col};font-weight:900">${e.est}${e.pl!=null&&e.tipo!=='predicción'?' '+(e.pl>0?'+':'')+e.pl.toFixed(2)+'%':''}</span><b>${nom(e.sym)} ${e.tf}</b> <b style="color:${e.sube?'#22c55e':'#ef4444'}">${e.sube?'▲':'▼'}</b> <span class="muted">${e.tipo} · ${new Date(e.t).toLocaleDateString('es-ES',{day:'2-digit',month:'2-digit'})} ${hora24(e.t)}<br>${e.det}</span></div>`;}).join('')||'<div class="muted">Todavía no hay entradas en el servidor.</div>')+
+    return `<div data-v16="${e.sym}|${e.tf}|${e.vela}" style="padding:6px 0;border-top:1px solid #1e2c44;font-size:12px;cursor:pointer"><span style="float:right;color:${col};font-weight:900">${e.est}${e.pl!=null&&e.tipo!=='predicción'?' '+(e.pl>0?'+':'')+e.pl.toFixed(2)+'%':''}</span><span class="ic20" style="background:${ICONO[e.sym]?.[1]}">${ICONO[e.sym]?.[0]||''}</span><b>${nom(e.sym)} ${e.tf}</b> <b style="color:${e.sube?'#22c55e':'#ef4444'}">${e.sube?'▲':'▼'}</b> <span class="muted">${e.tipo} · ${new Date(e.t).toLocaleDateString('es-ES',{day:'2-digit',month:'2-digit'})} ${hora24(e.t)}<br>${e.det}</span></div>`;}).join('')||'<div class="muted">Todavía no hay entradas en el servidor.</div>')+
   (l.length>max16?'<button type="button" data-mas16="1" style="width:100%">Ver más</button>':'');
   if(hp._h!==html){hp._h=html;hp.innerHTML=html;}
 };
@@ -3189,7 +3190,7 @@ setInterval(()=>{
   pon('c18b',cloud.textContent);
   pon('c18c',`${sym.replace('USDT','')} $${px??'--'}`);
   pon('c18d',`Saldo $${(riskCfg.bank+pl).toFixed(2)} (${pl>=0?'+':'−'}${Math.abs(pl).toFixed(2)})`,pl<0?'#fca5a5':'#86efac');
-  pon('c18e',linea16.textContent.replace('v17 ','v19 '));
+  pon('c18e',linea16.textContent.replace('v17 ','v22 '));
 },500);
 
 /* ===== v19: barra en vivo compacta y panel "Entradas del bot de hoy" ===== */
@@ -3220,13 +3221,12 @@ function pintarHoy(){
   <div class="b19">${['5m','15m','1h','1d'].map(t=>chip('data-t19',t,t===tf,t)).join('')}${chip('data-a19','1',todas19,'Ver ESPERAR')}</div>`+
   (l.slice(0,50).map(p=>{const [ic,col]=ICONO[p.par],est=p.resultado==='EXITO'?['ACIERTO','#22c55e']:p.resultado==='FALLO'?['FALLO','#ef4444']:['PENDIENTE','#fbbf24'];
     const mov=p.precio_cierre?` → ${p.precio_cierre} (${p.cambio_pct_real>0?'+':''}${(+p.cambio_pct_real).toFixed(3)}%)`:'';
-    return `<div class="e19"><span style="width:28px;height:28px;border-radius:50%;background:${col};display:flex;align-items:center;justify-content:center;font-weight:900">${ic}</span>
+    return `<div class="e19" data-j="${p.par}|${p.timeframe}|${p.t}" style="cursor:pointer"><span style="width:28px;height:28px;border-radius:50%;background:${col};display:flex;align-items:center;justify-content:center;font-weight:900">${ic}</span>
     <div style="min-width:0"><b>${p.par.replace('USDT','')}/USDT</b> ${hora24(p.timestamp)}<br><b style="color:${p.direccion==='SUBIR'?'#22c55e':'#ef4444'}">${p.direccion}</b> · ${Math.round(p.confianza_pct)}%${p.nivel==='OBSERVACION'?' · <span class="muted">ESPERAR</span>':''}<br><span class="muted">$${p.precio_entrada}${mov}</span></div>
     <b style="color:${est[1]};font-size:10.5px;text-align:center">${est[0]}</b><input type="number" step="any" inputmode="decimal" placeholder="±$" data-n="${clave(p)}" value="${manual[clave(p)]?.v??''}"></div>`;}).join('')||'<div class="muted">Sin señales de 70 % o más hoy en esta vista.</div>')+
   `<div class="c19">${caja(todas19?'Velas hoy':'Señales hoy',l.length)}${caja('Aciertos',g,'#22c55e')}${caja('Fallos',f,'#ef4444')}</div>
   <div class="muted">Winrate: ${g+f?Math.round(g/(g+f)*100)+'%':'--'} (${l.length-g-f} pendientes por cerrar)</div>
-  <strong style="display:block;margin-top:8px">Ganancia / Pérdida del Día (manual)</strong>
-  <div class="c19">${caja('Total',usd(tot),tot<0?'#ef4444':'#22c55e')}${caja('Ganado',usd(gan),'#22c55e')}${caja('Perdido',usd(per),'#ef4444')}</div>`;
+`;
   if(pn._h!==html){pn._h=html;pn.innerHTML=html;}
 }
 pn.onclick=e=>{const d=e.target.dataset;if(d.m19)mon19=d.m19;else if(d.t19)tf19=d.t19;else if(d.a19)todas19=!todas19;else return;pintarHoy();};
@@ -3242,6 +3242,84 @@ setInterval(()=>{
   if(hp.parentElement&&hp.previousElementSibling!==pn)hp.before(pn);
   pintarHoy();
 },900);
+
+/* ===== v20 ===== */
+const css20=document.createElement('style');css20.textContent=`#aiTimer{display:flex!important}.vivo15{display:none!important}
+#cab18{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 34px!important;grid-template-rows:14px 18px 14px!important;height:56px!important;min-height:56px!important;padding:4px 8px!important}
+#cab18>span{line-height:14px!important;font-size:10px!important}#c18c,#c18d{font-size:13px!important;line-height:18px!important}#c18f{text-align:right;font-weight:900}#c18e{grid-column:1!important}#c18g{text-align:right}
+#cab18 #fabTrade{width:32px!important;height:32px!important}#cab18 #quick{top:58px!important}
+.ic20{display:inline-flex;width:20px;height:20px;border-radius:50%;align-items:center;justify-content:center;font-size:11px;font-weight:900;margin-right:6px;vertical-align:middle}`;document.head.appendChild(css20);
+const c18f=document.createElement('span'),c18g=document.createElement('span');c18f.id='c18f';c18g.id='c18g';
+document.getElementById('c18a').after(document.getElementById('c18b'));
+cab.append(c18f,c18g);
+/* orden: estado, nube | moneda, cierra | señal, saldo */
+['c18a','c18b','c18c','c18f','c18e','c18d'].forEach((id,i)=>{const e=document.getElementById(id);e.style.order=i;});fab.style.order=9;quick.style.order=10;c18g.style.display='none';
+marcas=(sym,iv)=>window.predsNube.filter(p=>p.bin&&p.par===sym&&p.timeframe===iv&&(p.nivel!=='OBSERVACION'||window.selEntry?.t===p.t))
+  .map(p=>({sym,iv,candleStart:p.t,dir:p.direccion,conf:p.confianza_pct,status:p.resultado==='EXITO'?'win':p.resultado==='FALLO'?'lose':'pending'}));
+pn.addEventListener('click',e=>{const f=e.target.closest('[data-j]');if(!f||e.target.tagName==='INPUT')return;const [s,tf,t]=f.dataset.j.split('|');irA(s,tf,+t);});
+setInterval(()=>{
+  if(!currentUser)return;
+  const W=activeWinSec(),k=kAct(),q=k?.length?Math.max(0,Math.round(k[k.length-1][0]/1000+W-Hub.now()/1000)):0,h=Math.floor(q/3600),m=Math.floor(q%3600/60);
+  pon('c18f',`Cierra en ${h?h+':'+String(m).padStart(2,'0'):m}:${String(q%60).padStart(2,'0')}`);
+  const st=document.getElementById('stPanel'),pb=document.getElementById('pbS')?.parentElement;
+  if(st&&pb&&pb.nextElementSibling!==st)pb.after(st);
+},500);
+
+/* ===== v21: pestaña IA ===== */
+const vIA=document.createElement('section');vIA.id='view-ia';vIA.style.display='none';
+document.getElementById('view-alerts').after(vIA);
+const campana=document.querySelector('[onclick*="view-alerts"]'),bIA=campana.cloneNode(false);
+bIA.removeAttribute('onclick');bIA.removeAttribute('id');bIA.textContent='🧠 IA';bIA.classList.remove('active');campana.after(bIA);
+const showIA=showView;
+showView=function(v){vIA.style.display='none';bIA.classList.remove('active');document.getElementById(currentView).style.display='';showIA(v);};
+bIA.onclick=()=>{document.getElementById(currentView).style.display='none';vIA.style.display='';bIA.classList.add('active');window.scrollTo(0,0);cargarIA();pintarIA(true);};
+let filas=store('tlg_filas',[]),cargando=false,cargadoAt=0;window.centroDoc=null;
+async function cargarIA(forzar){
+  if(cargando||!window.leerPreds||(!forzar&&Date.now()-cargadoAt<120000))return;cargando=true;
+  try{
+    const pend=filas.filter(f=>!f.r&&f.t>Date.now()-2*864e5).map(f=>f.t),ult=filas.length?filas[0].t:0;
+    const desde=Math.max(Date.now()-7*864e5,Math.min(ult-36e5,...pend));
+    const m=new Map(filas.map(f=>[f.k,f]));
+    (await window.leerPreds(desde)).filter(p=>p.bin).forEach(p=>m.set(p.par+p.timeframe+p.t,{k:p.par+p.timeframe+p.t,t:p.t,s:p.par,f:p.timeframe,c:p.confianza_pct,o:p.nivel!=='OBSERVACION'?1:0,r:p.resultado==='EXITO'?1:p.resultado==='FALLO'?-1:0}));
+    filas=[...m.values()].filter(f=>f.t>Date.now()-7*864e5).sort((a,b)=>b.t-a.t);put('tlg_filas',filas);cargadoAt=Date.now();
+  }catch(e){toast('No pude leer: '+(e.code||e.message));}
+  cargando=false;pintarIA(true);
+}
+const tarj=(t,h)=>`<div class="glass" style="margin:8px 0;font-size:12px"><strong>${t}</strong><div style="margin-top:6px">${h}</div></div>`;
+const acierto=l=>{const d=l.filter(f=>f.r);return d.length?Math.round(d.filter(f=>f.r>0).length/d.length*100)+'% ('+d.length+')':'sin datos';};
+const barra=(n,l)=>{const d=l.filter(f=>f.r),g=d.filter(f=>f.r>0).length,p=d.length?g/d.length*100:0;return `<div style="display:flex;gap:6px;align-items:center;margin:3px 0"><span style="width:44px">${n}</span><span style="flex:1;height:12px;border-radius:6px;overflow:hidden;background:${d.length?'#ef4444':'#24344d'}"><span style="display:block;height:12px;width:${p}%;background:#22c55e"></span></span><span style="width:66px;text-align:right">${d.length?Math.round(p)+'% · '+d.length:'--'}</span></div>`;};
+const bt=(a,v,n,on)=>`<button type="button" data-${a}="${v}" class="${on?'active':''}" style="padding:7px 10px;margin:2px">${n}</button>`;
+let elegido=0,latido=0;window.latidoAt=0;
+function pintarIA(forzar){
+  if(vIA.style.display==='none'||!currentUser||(!forzar&&vIA.contains(document.activeElement)&&document.activeElement.tagName==='INPUT'))return;
+  const c=window.centroDoc||{},pb=window.panelBot,seg=pb?Math.round((Date.now()-pb.at)/1000):null,vivo=seg!=null&&seg<180,pausa=c.pausaHasta>Date.now(),ping=window.latidoAt&&Date.now()-window.latidoAt<66e4;
+  const luz=(ok,n)=>`<span style="margin-right:10px">${ok?'🟢':'🔴'} ${n}</span>`;
+  const velas=Object.values(pb?.aprendizaje||{}).reduce((a,x)=>a+x.velas,0),mad=Math.min(100,Math.round(velas/6000*50+filas.filter(f=>f.r).length/3000*50));
+  const op=filas.filter(f=>f.o),so=filas.filter(f=>!f.o),d=op.filter(f=>f.r);let ra=0;for(const f of d){if(f.r!==d[0].r)break;ra++;}
+  const dias=[...Array(7)].map((_,i)=>{const x=new Date(Date.now()-(6-i)*864e5);return [x.getDate()+'/'+(x.getMonth()+1),op.filter(f=>new Date(f.t).toDateString()===x.toDateString())];});
+  const horas=[...Array(24)].map((_,h)=>{const l=filas.filter(f=>f.r&&new Date(f.t).getHours()===h),p=l.length?Math.round(l.filter(f=>f.r>0).length/l.length*100):null;return `<div style="border-radius:6px;padding:3px 0;text-align:center;font-size:10px;background:${l.length<30?'#1e293b':p>=54?'#14532d':p<=47?'#7f1d1d':'#334155'}">${h}h<br>${l.length<30?'·':p+'%'}</div>`;}).join('');
+  const monto=store('tlg_monto',10),q=store('tlg_cuo',55)/100;
+  const sim=(l,ms)=>{const x=l.filter(f=>f.r&&f.t>Date.now()-ms),g=x.filter(f=>f.r>0).length,v=g*monto*(1/q-1)-(x.length-g)*monto;return `<b style="color:${v>=0?'#22c55e':'#ef4444'}">${v>=0?'+':'−'}$${Math.abs(v).toFixed(0)}</b> (${x.length})`;};
+  const min=elegido||c.umbral||58;
+  vIA.innerHTML=tarj('Estado del bot',`<b>${pausa?'⏸ Solo aprendizaje':vivo?'🟢 Activo':'🔴 En espera o dormido'}</b>${seg!=null?' · último ciclo hace '+(seg<120?seg+' s':Math.round(seg/60)+' min'):''}<br>${luz(vivo,'Render')}${luz(ping,'Latido 5 min')}${luz(window.fsOk,'Firestore')}<div style="margin-top:6px">Datos acumulados: ${mad}%</div><div style="height:10px;background:#24344d;border-radius:5px"><div style="height:10px;width:${mad}%;background:#38bdf8;border-radius:5px"></div></div><span class="muted">Mide cuánto ha visto, no cuánto acierta.</span>`)
+  +tarj('Resultados de 7 días',`Señales reales: <b style="font-size:18px">${acierto(op)}</b>${d.length?' · racha '+ra+(d[0].r>0?' ✅':' ❌'):''}<br>Modo sombra (NO ENTRAR): ${acierto(so)}<br><br><b>Por moneda (reales)</b>${['BTC','ETH','BNB'].map(m=>barra(m,op.filter(f=>f.s===m+'USDT'))).join('')}<b>Por día</b>${dias.map(([n,l])=>barra(n,l)).join('')}`)
+  +tarj('Aprendizaje ML',c.ml?`${c.ml.activo?'🟢 Influye en las señales':'🟡 Solo observando'}<br>Velas entrenadas: ${c.ml.n}<br>Acierto del ML: ${c.ml.acierto!=null?c.ml.acierto+'%':'faltan datos'}<br>Variable con más peso: ${c.ml.pesa}<br><span class="muted">Influye desde 300 velas y más de 52% de acierto.</span>`:'Esperando al servidor.')
+  +tarj('Futuros: interés abierto y liquidaciones',['BTC','ETH','BNB'].map(m=>{const f=c.futuros?.[m+'USDT'];if(!f)return m+': sin datos';const oi=f.oi_cambio_pct,usd=v=>v>=1e6?(v/1e6).toFixed(1)+'M':Math.round(v/1e3)+'k';
+    return `<b>${m}</b>: ${oi==null?'OI sin dato':'OI '+(oi>0?'subiendo +':'bajando ')+oi.toFixed(2)+'% (30 min)'} · ${!f.liq_conectado?'liquidaciones sin conexión':f.barrido?'⚠️ barrido de '+(f.presion_liquidacion>0?'cortos':'largos')+' $'+usd(f.liq_longs_usd+f.liq_shorts_usd):'sin barrido fuerte'}`;}).join('<br>'))
+  +tarj('% mínimo para señalar',`Ahora: <b>${c.umbral||58}%</b><br>${[50,55,58,60,65,70,75].map(v=>bt('u',v,v+'%',v===min)).join('')}<br><button type="button" data-a="orden" class="primary" style="width:100%">Enviar orden al bot (${min}%)</button><div style="margin-top:6px">${c.opinion?'🤖 '+c.opinion.texto:'El bot responde aquí en menos de 1 minuto.'}</div>`)
+  +tarj('Gemini',`${c.gemini==='conectada'?'🟢 Conectada':'🟠 '+(c.gemini||'sin datos')}${c.comentarios?.[0]?' · hace '+Math.round((Date.now()-c.comentarios[0].at)/6e4)+' min':''} <button type="button" data-a="ia">Pedir análisis ahora</button>${(c.comentarios||[]).map(x=>`<div style="border-top:1px solid #24344d;padding-top:5px;margin-top:5px">${String(x.t).replace(/</g,'&lt;')}<div class="muted">${hora24(x.at)} · ${x.motivo}</div></div>`).join('')}`)
+  +tarj('Mejores y peores horas (tu hora)',`<div style="display:grid;grid-template-columns:repeat(6,1fr);gap:3px">${horas}</div><span class="muted">Verde 54 % o más, rojo 47 % o menos, con 30 casos o más.</span>`)
+  +tarj('Monedas y pausa',`${['BTC','ETH','BNB'].map(m=>bt('m',m,(c.muted?.[m+'USDT']?'🔇 ':'🔔 ')+m,!c.muted?.[m+'USDT'])).join('')}<br>${pausa?bt('p',0,'▶ Reanudar señales',true):bt('p',1,'⏸ 1 hora')+bt('p',4,'⏸ 4 horas')+bt('p',24,'⏸ 24 horas')}`)
+  +tarj('Si hubiera operado',`Por señal $<input data-i="tlg_monto" type="number" value="${monto}" style="width:60px"> cuota <input data-i="tlg_cuo" type="number" value="${Math.round(q*100)}" style="width:56px">¢<br>24 h · reales ${sim(op,864e5)} · todas ${sim(filas,864e5)}<br>7 días · reales ${sim(op,7*864e5)} · todas ${sim(filas,7*864e5)}<br><span class="muted">Teórico: supone la misma cuota en todas.</span>`)
+  +bt('a','sombra',(todas19?'Ocultar':'Mostrar')+' NO ENTRAR en la lista',todas19)+bt('a','refrescar',cargando?'Cargando…':'Refrescar datos');
+}
+vIA.onchange=e=>{const k=e.target.dataset.i,v=parseFloat(e.target.value);if(k&&v>0){put(k,v);e.target.blur();pintarIA();}};
+const mandar=o=>window.orden?window.orden(o).then(()=>toast('Orden enviada')).catch(x=>toast('No se envió: '+x.code)):toast('Sin conexión con la nube');
+vIA.onclick=e=>{const d=e.target.dataset,c=window.centroDoc||{};
+  if(d.u){elegido=+d.u;}else if(d.a==='orden')mandar({umbral:elegido||c.umbral||58,umbralAt:Date.now()});
+  else if(d.a==='ia')mandar({pedirAt:Date.now()});else if(d.m){const s=d.m+'USDT';mandar({muted:{...c.muted,[s]:!c.muted?.[s]}});}
+  else if(d.p!==undefined)mandar({pausaHasta:+d.p?Date.now()+d.p*36e5:0});else if(d.a==='sombra'){todas19=!todas19;pintarHoy();}else if(d.a==='refrescar')cargarIA(true);else return;pintarIA(true);};
+setInterval(()=>{if(vIA.style.display!=='none'){cargarIA();pintarIA();}},3000);
 
 const savedUser=localStorage.getItem(SESSION_KEY);
 if(savedUser){try{const u=JSON.parse(savedUser);if(u&&u.email)setTimeout(()=>openApp(u),0);}catch{localStorage.removeItem(SESSION_KEY);}}
@@ -3326,7 +3404,7 @@ const puntuar=async v=>{if(window.TLG_SCORER){try{return await window.TLG_SCORER
 function racha(l){if(!l.length)return {n:0,v:null};const v=l.at(-1);let n=0;for(let i=l.length-1;i>=0&&l[i]===v;i--)n++;return {n,v};}
 const tasa=(g,t)=>t?`${Math.round(g/t*100)}% (${g} de ${t})`:'sin datos';
 
-const panel=document.createElement('details');panel.className='verdict-box';panel.open=true;panel.style.cssText='margin:8px 0;font-size:12px;line-height:1.6';
+const panel=document.createElement('details');panel.id='stPanel';panel.className='verdict-box';panel.style.cssText='margin:8px 0;font-size:12px;line-height:1.6';
 panel.innerHTML='<summary>Estadísticas con historial real</summary><div id="stFs">Sin datos todavía.</div>';mas.before(panel);
 const datos={},operaciones=[];let fuente='';
 
@@ -3351,10 +3429,11 @@ async function pintar(){
   Racha de velas: ${rv.n} ${rv.v>0?'verde(s)':'roja(s)'}<br>
   Movimiento medio: ${(mov.reduce((a,b)=>a+b,0)/mov.length).toFixed(3)}% · rango típico ${pct(rango,.5).toFixed(3)}%, amplio ${pct(rango,.8).toFixed(3)}%<br>
   Rango orientativo de la siguiente (80% de los cuerpos pasados): ${(ult.c-banda).toFixed(dec)} a ${(ult.c+banda).toFixed(dec)}<br>
-  Señales de este teléfono ${tf}: ${tasa(sig.filter(x=>x==='win').length,sig.length)} · racha ${rs(sig)}<br>
+  Señales antiguas de este teléfono ${tf}: ${tasa(sig.filter(x=>x==='win').length,sig.length)} · racha ${rs(sig)}<br>
   Tus operaciones en ${sym.replace('USDT','')} (todas las temporalidades): ${tasa(ops.filter(x=>x==='win').length,ops.length)} · racha ${rs(ops)}<br>
   <span class="muted">${fuente} Frecuencias pasadas, no garantía. Cerca de 50% significa sin ventaja.</span>`;
-  out.innerHTML=html;put('tlg_st_'+key,html);
+  const ulS=window.predsNube.filter(p=>p.bin&&p.resultado).sort((a,b)=>b.t-a.t).slice(0,200),okU=ulS.filter(p=>p.resultado==='EXITO').length;
+  out.innerHTML=html+`<br><b>Señales del bot (últimas ${ulS.length} velas evaluadas):</b> ${tasa(okU,ulS.length)}`;put('tlg_st_'+key,html);
 }
 setInterval(()=>{if(currentUser)pintar();},3000);
 
@@ -3523,6 +3602,10 @@ async function conectar(){
       pb.querySelector('#pbD').textContent=`Registros: ${panelBot.registros||0}\nAPRENDIZAJE\n${apr||'calculando…'}\n\nMotor A (5m al cierre): ${m(a)}\nMotor B (15m/1h/1d): ${m(b)}\nLibro ${sym.replace('USDT','')}: ${o?Math.round(o.bids*100)+'% compra'+(o.muroCompra?' · muro compra '+o.muroCompra:'')+(o.muroVenta?' · muro venta '+o.muroVenta:''):'sin dato'}\nHorario ahora: ${h?h.estado+' ('+h.acierto+'% en '+h.casos+' casos)':'sin datos'}\nHoras favorables (tu hora): ${mejores||'ninguna por ahora'}\nNoticias: ${panelBot.noticias||'sin datos'}\nActualizado ${new Date(panelBot.at).toLocaleTimeString('es-ES',{hour12:false})}`;
       pb.querySelector('#pbD').style.whiteSpace='pre-line';},3000);
     F.onSnapshot(F.doc(db,'bot_status','aciertos'),d=>{window.aciertos=d.data()?.tabla||{};},errorEn('bot_status'));
+    window.leerPreds=async d=>(await F.getDocs(F.query(F.collection(db,'predictions_log'),F.where('t','>=',d),F.orderBy('t','desc'),F.limit(4000)))).docs.map(x=>x.data());
+    window.orden=o=>F.setDoc(F.doc(db,'bot_commands','config'),o,{merge:true});
+    F.onSnapshot(F.doc(db,'bot_status','centro'),{includeMetadataChanges:true},d=>{window.centroDoc=d.data()||null;window.fsOk=!d.metadata.fromCache;},errorEn('bot_status'));
+    F.onSnapshot(F.doc(db,'worker_state','heartbeat'),d=>{window.latidoAt=d.data()?.at||0;},errorEn('worker_state'));
     const porClave={},oidas=new Set();
     setInterval(()=>{if(!currentUser)return;['BTCUSDT','ETHUSDT','BNBUSDT'].forEach(sym=>['5m','15m','1h','1d'].forEach(tf=>{const k=sym+'_'+tf;if(oidas.has(k))return;oidas.add(k);
       F.onSnapshot(F.query(F.collection(db,'predictions_log'),F.orderBy(F.documentId()),F.startAt(k+'_'+(Date.now()-2*864e5)),F.endAt(k+'_\uf8ff')),q=>{porClave[k]=q.docs.map(d=>d.data());window.predsNube=Object.values(porClave).flat();renderTodayEntries();},e=>{oidas.delete(k);errorEn('predictions_log')(e);});}));},1500);
